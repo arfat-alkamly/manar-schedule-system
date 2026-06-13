@@ -199,7 +199,7 @@ function AppLayout() {
       if (uniName === colName) return uniName;
       return `${uniName} - ${colName}`;
     }
-    return colName || uniName || (isAr ? 'كلية المنار الجامعية' : 'Al-Manar University College');
+    return colName || uniName || (isAr ? 'كلية المنارة الجامعية' : 'Al-Manar University College');
   };
 
   const renderLogo = (size) => {
@@ -208,7 +208,7 @@ function AppLayout() {
         <img 
           src={universityLogoUrl} 
           alt="Logo" 
-          className={`object-contain rounded-md drop-shadow-[0_0_8px_rgba(255,255,255,0.15)] ${
+          className={`object-contain shrink-0 rounded-md drop-shadow-[0_0_8px_rgba(255,255,255,0.15)] ${
             size === 'sm' ? 'w-7 h-7' : 'w-10 h-10'
           }`} 
         />
