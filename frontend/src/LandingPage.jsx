@@ -170,7 +170,7 @@ export default function LandingPage() {
             animate="show"
             variants={{
               hidden: { opacity: 0 },
-              show: { transition: { staggerChildren: 0.1 } }
+              show: { opacity: 1, transition: { staggerChildren: 0.1 } }
             }}
             className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 w-full"
           >

@@ -113,6 +113,71 @@ async function main() {
   const allMajors = [];
   const createdColleges = [];
 
+  console.log('Creating Departments, Majors, Groups, and Rooms for Al-Manar University College...');
+  const almanarDeptsData = [
+    {
+      name: "قسم الهندسة وتكنولوجيا المعلومات",
+      majors: ["تقنية المعلومات IT", "علوم الحاسوب", "الذكاء الاصطناعي", "الأمن السيبراني"]
+    },
+    {
+      name: "قسم العلوم الإدارية والمالية",
+      majors: ["إدارة أعمال", "محاسبة", "تسويق"]
+    },
+    {
+      name: "قسم العلوم الطبية",
+      majors: ["الصيدلة", "المختبرات", "التمريض"]
+    }
+  ];
+
+  for (const deptConfig of almanarDeptsData) {
+    const dept = await prisma.department.create({
+      data: {
+        name: deptConfig.name,
+        collegeId: almanarCollege.id
+      }
+    });
+
+    for (const majorName of deptConfig.majors) {
+      const major = await prisma.major.create({
+        data: {
+          name: majorName,
+          departmentId: dept.id
+        }
+      });
+      allMajors.push({ ...major, collegeId: almanarCollege.id });
+    }
+  }
+
+  // Create Groups for Al-Manar College
+  const almanarGroups = ['مجموعة أ (نظري)', 'مجموعة ب (عملي 1)', 'مجموعة ج (عملي 2)'];
+  const almanarGroupsList = [];
+  for (const gName of almanarGroups) {
+    const grp = await prisma.group.create({
+      data: {
+        name: gName,
+        collegeId: almanarCollege.id
+      }
+    });
+    almanarGroupsList.push(grp);
+  }
+
+  // Create Rooms for Al-Manar College
+  const almanarRooms = [
+    { name: 'قاعة 1 (منار)', capacity: 50 },
+    { name: 'قاعة 2 (منار)', capacity: 50 },
+    { name: 'مختبر منار 1', capacity: 35 }
+  ];
+  for (const rm of almanarRooms) {
+    await prisma.room.create({
+      data: {
+        name: rm.name,
+        capacity: rm.capacity,
+        collegeId: almanarCollege.id
+      }
+    });
+  }
+
+
   console.log('Creating Colleges, Departments, and Majors...');
   for (const config of collegesConfig) {
     const college = await prisma.college.create({
