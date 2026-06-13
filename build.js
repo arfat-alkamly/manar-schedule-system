@@ -1,9 +1,19 @@
 const { execSync } = require('child_process');
 
-// Set the production API URL environment variable for Vite
-process.env.VITE_API_URL = 'https://manar-schedule-system.onrender.com/api';
+// If VITE_API_URL is already defined, keep it.
+// Otherwise, check if RENDER_EXTERNAL_URL is available to construct the endpoint.
+// If both are undefined, we leave VITE_API_URL unset so the frontend falls back dynamically to the browser's current origin (window.location.origin).
+if (!process.env.VITE_API_URL) {
+  if (process.env.RENDER_EXTERNAL_URL) {
+    process.env.VITE_API_URL = `${process.env.RENDER_EXTERNAL_URL}/api`;
+    console.log(`[BUILD] Constructing VITE_API_URL from RENDER_EXTERNAL_URL: ${process.env.VITE_API_URL}`);
+  } else {
+    console.log('[BUILD] No VITE_API_URL or RENDER_EXTERNAL_URL provided. Frontend will resolve API endpoint dynamically in the browser.');
+  }
+} else {
+  console.log(`[BUILD] Using provided VITE_API_URL: ${process.env.VITE_API_URL}`);
+}
 
-console.log(`[BUILD] Injected environment variable VITE_API_URL=${process.env.VITE_API_URL}`);
 console.log('[BUILD] Starting frontend build...');
 
 try {

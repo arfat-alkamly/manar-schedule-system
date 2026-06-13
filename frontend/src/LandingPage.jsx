@@ -25,7 +25,7 @@ export default function LandingPage() {
         let backendUrl = import.meta.env.VITE_API_URL;
         if (!backendUrl) {
           backendUrl = import.meta.env.PROD
-            ? 'https://manar-schedule-system.onrender.com/api'
+            ? `${window.location.origin}/api`
             : `${window.location.protocol}//${window.location.hostname}:5000/api`;
         } else if (!backendUrl.endsWith('/api') && !backendUrl.endsWith('/api/')) {
           backendUrl = backendUrl.endsWith('/') ? `${backendUrl}api` : `${backendUrl}/api`;
