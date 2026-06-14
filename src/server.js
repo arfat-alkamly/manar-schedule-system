@@ -18,6 +18,7 @@ const { Pool } = require('pg');
 const cron = require('node-cron');
 const { verifyToken } = require('./middleware/auth');
 const webpush = require('web-push');
+const nodemailer = require('nodemailer');
 
 const app = express();
 
@@ -635,18 +636,12 @@ app.post('/api/auth/login', async (req, res) => {
 const captchaStore = new Map();
 const otpStore = new Map();
 
-// OTP Endpoint (Console Print)
+// OTP Endpoint (Email & Console)
 app.post('/api/auth/send-otp', async (req, res) => {
   try {
-    const { phone } = req.body;
-    if (!phone) {
-      return res.status(400).json({ success: false, error: 'Phone number is required' });
-    }
-
-    // Format phone number
-    let formattedPhone = phone.replace(/\D/g, '');
-    if (!formattedPhone.startsWith('967')) {
-      formattedPhone = '967' + formattedPhone.replace(/^0+/, '');
+    const { phone, email } = req.body;
+    if (!phone || !email) {
+      return res.status(400).json({ success: false, error: 'Phone number and email are required' });
     }
 
     // Generate random 6-digit OTP
@@ -657,11 +652,54 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
     // Print to terminal for testing/presentation
     console.log('\n======================================================');
-    console.log(`[OTP SYSTEM] 🔑 Verification code requested for: +${formattedPhone}`);
+    console.log(`[OTP SYSTEM] 🔑 Verification code requested for: ${email}`);
     console.log(`[OTP SYSTEM] 🟢 CODE: ${otpCode}`);
     console.log('======================================================\n');
 
-    res.status(200).json({ success: true, message: 'OTP generated and printed to console successfully' });
+    // Attempt to send email if configured
+    if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+      try {
+        const transporter = nodemailer.createTransport({
+          service: 'gmail',
+          auth: {
+            user: process.env.EMAIL_USER,
+            pass: process.env.EMAIL_PASS
+          }
+        });
+
+        const mailOptions = {
+          from: `"كلية المنار الجامعية" <${process.env.EMAIL_USER}>`,
+          to: email,
+          subject: 'رمز التحقق الخاص بك (OTP)',
+          text: `أهلاً بك في كلية المنار الجامعية.\n\nرمز التحقق الخاص بك هو: ${otpCode}\n\nيرجى عدم مشاركة هذا الرمز مع أي شخص. الرمز صالح لمدة 5 دقائق.\n\nAl-Manar University College`,
+          html: `
+            <div dir="rtl" style="font-family: Arial, sans-serif; text-align: right; color: #333; max-width: 500px; margin: 0 auto; border: 1px solid #ddd; border-radius: 10px; overflow: hidden;">
+              <div style="background-color: #84cc16; padding: 20px; text-align: center;">
+                <h2 style="color: #fff; margin: 0;">كلية المنار الجامعية</h2>
+              </div>
+              <div style="padding: 20px;">
+                <p>أهلاً بك،</p>
+                <p>رمز التحقق الخاص بك هو:</p>
+                <div style="text-align: center; margin: 20px 0;">
+                  <span style="font-size: 32px; font-weight: bold; background-color: #f3f4f6; padding: 10px 20px; border-radius: 8px; letter-spacing: 5px;">${otpCode}</span>
+                </div>
+                <p style="color: #666; font-size: 13px;">يرجى عدم مشاركة هذا الرمز مع أي شخص. الرمز صالح لمدة 5 دقائق.</p>
+              </div>
+            </div>
+          `
+        };
+
+        await transporter.sendMail(mailOptions);
+        console.log(`[OTP SYSTEM] 📧 Email sent successfully to ${email}`);
+      } catch (emailErr) {
+        console.error('[OTP SYSTEM] ❌ Failed to send email. Check your EMAIL_USER and EMAIL_PASS configuration:', emailErr.message);
+        // We don't throw here to allow the console-fallback to still work
+      }
+    } else {
+      console.log(`[OTP SYSTEM] ⚠️ Email not configured in .env. OTP was only printed to the console.`);
+    }
+
+    res.status(200).json({ success: true, message: 'OTP generated successfully' });
   } catch (err) {
     console.error('[OTP] Failed to generate OTP:', err);
     res.status(500).json({ success: false, error: 'Failed to generate OTP' });

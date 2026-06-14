@@ -145,7 +145,7 @@ export default function Register() {
     setOtpLoading(true);
     try {
       const formattedPhone = `+967${phoneSuffix}`;
-      const res = await axios.post(`${API_URL}/api/auth/send-otp`, { phone: formattedPhone });
+      const res = await axios.post(`${API_URL}/api/auth/send-otp`, { phone: formattedPhone, email: email });
       if (res.data?.success) {
         setOtpSent(true);
         setTimer(60);
@@ -607,7 +607,7 @@ export default function Register() {
                             {isAr ? 'تأكيد الحساب (OTP)' : 'Account Verification (OTP)'}
                           </p>
                           <p className="text-sm text-white/90">
-                            {isAr ? `قم بتوليد رمز التفعيل لرقمك: +967 ${phoneSuffix || 'XXXXXXXXX'}` : `Generate verification code for: +967 ${phoneSuffix || 'XXXXXXXXX'}`}
+                            {isAr ? `قم بتوليد رمز التفعيل لبريدك: ${email || '...'}` : `Generate verification code for: ${email || '...'}`}
                           </p>
                           <button
                             type="button"
