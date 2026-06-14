@@ -81,6 +81,8 @@ export default function LandingPage() {
     if (!uni) return;
     localStorage.setItem('selectedUniversityId', uni.id);
     localStorage.setItem('selectedUniversityName', uni.name || '');
+    localStorage.setItem('selectedUniversitySlug', uni.slug || '');
+    localStorage.setItem('selectedUniversityThemeColor', uni.themeColor || '');
     
     if (uni.logoUrl) {
       localStorage.setItem('selectedUniversityLogo', uni.logoUrl);

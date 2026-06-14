@@ -13,7 +13,19 @@ export default function SystemLog() {
   const fetchLogs = async () => {
     try {
       const token = localStorage.getItem('manar_token');
-      const res = await axios.get(`${API_URL}/api/admin/logs`, {
+      const userJson = localStorage.getItem('manar_user');
+      let userObj = null;
+      try { userObj = JSON.parse(userJson); } catch {}
+
+      let url = `${API_URL}/api/admin/logs`;
+      if (userObj?.role === 'SUPER_ADMIN') {
+        const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+        if (selCollegeId) {
+          url += `?collegeId=${selCollegeId}`;
+        }
+      }
+
+      const res = await axios.get(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.data && res.data.success) {
@@ -35,6 +47,16 @@ export default function SystemLog() {
 
   useEffect(() => {
     fetchLogs();
+
+    const handleCollegeSwitch = () => {
+      console.log('[SystemLog] College switch event detected, reloading logs.');
+      fetchLogs();
+    };
+
+    window.addEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    return () => {
+      window.removeEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    };
   }, [isAr]);
 
   const handleClearLogs = async () => {

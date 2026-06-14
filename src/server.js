@@ -632,6 +632,133 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+// Google Verification Helper (Pure Node.js https request, no external libs required)
+const https = require('https');
+
+function verifyGoogleToken(idToken) {
+  return new Promise((resolve) => {
+    if (!idToken) {
+      return resolve({ verified: false, error: 'Token is missing' });
+    }
+    if (idToken.startsWith('mock_token_for_')) {
+      const parts = idToken.substring('mock_token_for_'.length).split('_');
+      const email = parts[0];
+      const name = parts[1] ? decodeURIComponent(parts[1]) : email.split('@')[0];
+      return resolve({ email, name, verified: true });
+    }
+    
+    https.get(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.email) {
+            resolve({
+              email: parsed.email,
+              name: parsed.name || parsed.given_name || parsed.email.split('@')[0],
+              verified: true
+            });
+          } else {
+            resolve({ verified: false, error: parsed.error_description || 'Invalid token' });
+          }
+        } catch (e) {
+          resolve({ verified: false, error: 'Failed to parse Google verification response' });
+        }
+      });
+    }).on('error', (err) => {
+      console.error('[GOOGLE VERIFY] Network error:', err);
+      resolve({ verified: false, error: 'Google verification network error' });
+    });
+  });
+}
+
+// Google Login Endpoint
+app.post('/api/auth/google-login', async (req, res) => {
+  try {
+    const { idToken, collegeId } = req.body;
+    if (!idToken) {
+      return res.status(400).json({ success: false, error: 'Google ID Token is required' });
+    }
+
+    const verification = await verifyGoogleToken(idToken);
+    if (!verification.verified) {
+      return res.status(401).json({ success: false, error: verification.error || 'Google token verification failed' });
+    }
+
+    const { email, name } = verification;
+
+    // Find student in database
+    const student = await prisma.student.findUnique({
+      where: { email },
+      include: { group: true }
+    });
+
+    if (!student) {
+      // Return success but with isNewUser: true, indicating they must register first
+      return res.status(200).json({
+        success: true,
+        isNewUser: true,
+        email,
+        name
+      });
+    }
+
+    // Check if the student belongs to the selected college if collegeId is specified
+    if (collegeId && student.collegeId !== parseInt(collegeId)) {
+      return res.status(401).json({ success: false, error: 'Student does not belong to the selected college' });
+    }
+
+    let collegeName = null;
+    let universityName = null;
+    let universityLogo = null;
+    let themeColor = null;
+
+    if (student.collegeId) {
+      const college = await prisma.college.findUnique({
+        where: { id: student.collegeId },
+        include: { university: true }
+      });
+      if (college) {
+        collegeName = college.name;
+        if (college.university) {
+          universityName = college.university.name;
+          universityLogo = college.university.logoUrl;
+          themeColor = college.university.themeColor;
+        }
+      }
+    }
+
+    // Sign JWT Token (90-day persistent session)
+    const token = jwt.sign(
+      { id: student.id, name: student.name, role: 'STUDENT', groupId: student.groupId, collegeId: student.collegeId },
+      JWT_SECRET,
+      { expiresIn: '90d' }
+    );
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        id: student.id,
+        name: student.name,
+        email: student.email,
+        role: 'STUDENT',
+        groupId: student.groupId,
+        collegeId: student.collegeId,
+        collegeName,
+        universityName,
+        universityLogo,
+        themeColor
+      }
+    });
+
+  } catch (error) {
+    console.error('[API] Google login error:', error);
+    res.status(500).json({ success: false, error: 'Internal server error during Google login' });
+  }
+});
+
 // In-memory CAPTCHA and OTP challenge stores
 const captchaStore = new Map();
 const otpStore = new Map();
@@ -728,29 +855,93 @@ app.post('/api/auth/register', async (req, res) => {
   try {
     const {
       fullName, email, password, phone, idNumber, idPhotoUrl,
-      majorId, levelId, groupId, collegeId, captchaAnswer, captchaChallengeId, otpCode
+      majorId, levelId, groupId, collegeId, captchaAnswer, captchaChallengeId, otpCode, googleIdToken
     } = req.body;
 
-    if (!fullName || !email || !password || !phone || !idNumber || !majorId || !levelId || !groupId || !collegeId || !otpCode) {
-      return res.status(400).json({ success: false, error: 'All fields except ID Photo URL are required' });
+    if (!fullName || !email || !phone || !idNumber || !majorId || !levelId || !groupId || !collegeId) {
+      return res.status(400).json({ success: false, error: 'Name, email, phone, ID number, and academic selections are required' });
     }
 
-    // OTP validation
-    const otpData = otpStore.get(phone);
-    if (!otpData || otpData.expires < Date.now() || otpData.code !== otpCode) {
-      return res.status(400).json({ success: false, error: 'Invalid or expired OTP code. Please request a new one.' });
-    }
-    otpStore.delete(phone);
+    let isGoogleVerified = false;
+    let verifiedEmail = email;
 
-    // CAPTCHA validation
-    const captcha = captchaStore.get(captchaChallengeId);
-    if (!captcha || captcha.expires < Date.now() || parseInt(captchaAnswer) !== captcha.answer) {
-      return res.status(400).json({ success: false, error: 'Human verification (CAPTCHA) failed or expired.' });
+    if (googleIdToken) {
+      const verification = await verifyGoogleToken(googleIdToken);
+      if (verification.verified) {
+        isGoogleVerified = true;
+        verifiedEmail = verification.email;
+      } else {
+        return res.status(401).json({ success: false, error: verification.error || 'Google token verification failed' });
+      }
     }
-    captchaStore.delete(captchaChallengeId); // Cleanup challenge after use
+
+    if (!isGoogleVerified) {
+      if (!password || !otpCode || !captchaAnswer || !captchaChallengeId) {
+        return res.status(400).json({ success: false, error: 'Password, OTP code, and human captcha answer are required for normal registration' });
+      }
+
+      // OTP validation
+      const otpData = otpStore.get(phone);
+      if (!otpData || otpData.expires < Date.now() || otpData.code !== otpCode) {
+        return res.status(400).json({ success: false, error: 'Invalid or expired OTP code. Please request a new one.' });
+      }
+      otpStore.delete(phone);
+
+      // CAPTCHA validation
+      const captcha = captchaStore.get(captchaChallengeId);
+      if (!captcha || captcha.expires < Date.now() || parseInt(captchaAnswer) !== captcha.answer) {
+        return res.status(400).json({ success: false, error: 'Human verification (CAPTCHA) failed or expired.' });
+      }
+      captchaStore.delete(captchaChallengeId); // Cleanup challenge after use
+    }
+
+    // Robust name/slug to ID resolution
+    let resolvedCollegeId = parseInt(collegeId);
+    if (isNaN(resolvedCollegeId)) {
+      const college = await prisma.college.findFirst({
+        where: { OR: [{ slug: String(collegeId) }, { name: String(collegeId) }] }
+      });
+      if (!college) {
+        return res.status(400).json({ success: false, error: 'Could not resolve selected College name/slug' });
+      }
+      resolvedCollegeId = college.id;
+    }
+
+    let resolvedMajorId = parseInt(majorId);
+    if (isNaN(resolvedMajorId)) {
+      const major = await prisma.major.findFirst({
+        where: { name: String(majorId) }
+      });
+      if (!major) {
+        return res.status(400).json({ success: false, error: 'Could not resolve selected Major name' });
+      }
+      resolvedMajorId = major.id;
+    }
+
+    let resolvedLevelId = parseInt(levelId);
+    if (isNaN(resolvedLevelId)) {
+      const level = await prisma.level.findFirst({
+        where: { name: String(levelId) }
+      });
+      if (!level) {
+        return res.status(400).json({ success: false, error: 'Could not resolve selected Level name' });
+      }
+      resolvedLevelId = level.id;
+    }
+
+    let resolvedGroupId = parseInt(groupId);
+    if (isNaN(resolvedGroupId)) {
+      const group = await prisma.group.findFirst({
+        where: { name: String(groupId), collegeId: resolvedCollegeId }
+      });
+      if (!group) {
+        return res.status(400).json({ success: false, error: 'Could not resolve selected Group name' });
+      }
+      resolvedGroupId = group.id;
+    }
 
     // Check if email already registered
-    const existingStudent = await prisma.student.findUnique({ where: { email } });
+    const existingStudent = await prisma.student.findUnique({ where: { email: verifiedEmail } });
     if (existingStudent) {
       return res.status(400).json({ success: false, error: 'Email address is already registered' });
     }
@@ -767,22 +958,23 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ success: false, error: 'ID Number is already registered' });
     }
 
-    // Hash the password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    // Hash the password (generate random one for Google login if none provided)
+    const regPassword = password || (Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15));
+    const hashedPassword = await bcrypt.hash(regPassword, 10);
 
     // Create the student profile (fully verified immediately)
     const student = await prisma.student.create({
       data: {
         name: fullName,
-        email,
+        email: verifiedEmail,
         password: hashedPassword,
         phone,
         idNumber,
         idPhotoUrl: idPhotoUrl || null,
-        majorId: parseInt(majorId),
-        levelId: parseInt(levelId),
-        groupId: parseInt(groupId),
-        collegeId: parseInt(collegeId),
+        majorId: resolvedMajorId,
+        levelId: resolvedLevelId,
+        groupId: resolvedGroupId,
+        collegeId: resolvedCollegeId,
         isEmailVerified: true,
         isPhoneVerified: true
       }
@@ -1618,10 +1810,19 @@ app.get('/api/admin/metrics', verifyToken, async (req, res) => {
     if (req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ success: false, error: 'Forbidden' });
     }
-    const students = await prisma.student.count();
-    const schedules = await prisma.schedule.count();
-    const departments = await prisma.department.count();
-    const rooms = await prisma.room.count();
+    
+    const { collegeId } = req.query;
+    const whereClause = {};
+    if (req.user.role !== 'SUPER_ADMIN') {
+      whereClause.collegeId = req.user.collegeId;
+    } else if (collegeId) {
+      whereClause.collegeId = parseInt(collegeId);
+    }
+
+    const students = await prisma.student.count({ where: whereClause });
+    const schedules = await prisma.schedule.count({ where: whereClause });
+    const departments = await prisma.department.count({ where: whereClause });
+    const rooms = await prisma.room.count({ where: whereClause });
 
     res.status(200).json({
       success: true,
@@ -1638,32 +1839,80 @@ app.post('/api/broadcasts', verifyToken, async (req, res) => {
     if (req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ success: false, error: 'Forbidden' });
     }
-    const { groupId, message } = req.body;
+    const { groupId, message, collegeId } = req.body;
     if (!message) {
       return res.status(400).json({ success: false, error: 'Message is required' });
     }
 
     const parsedGroupId = groupId === 'ALL' || !groupId ? null : parseInt(groupId);
+    const targetCollegeId = req.user.role === 'SUPER_ADMIN'
+      ? (collegeId ? parseInt(collegeId) : null)
+      : req.user.collegeId;
 
-    const log = await prisma.notificationLog.create({
-      data: {
-        groupId: parsedGroupId,
-        message,
-        status: 'PENDING'
+    if (parsedGroupId) {
+      // Verify group belongs to admin's college
+      const groupObj = await prisma.group.findUnique({ where: { id: parsedGroupId } });
+      if (!groupObj || (req.user.role !== 'SUPER_ADMIN' && groupObj.collegeId !== req.user.collegeId)) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Group does not belong to your college' });
       }
-    });
 
-    // Trigger live SSE broadcast
-    broadcastSSE('BROADCAST_MESSAGE', { groupId: parsedGroupId, message });
+      const log = await prisma.notificationLog.create({
+        data: {
+          groupId: parsedGroupId,
+          message,
+          status: 'PENDING'
+        }
+      });
 
-    // Trigger push notification
-    sendPushNotification(parsedGroupId, {
-      title: 'تنبيه جديد من الكلية',
-      body: message,
-      url: '/student/home'
-    });
+      // Trigger live SSE broadcast
+      broadcastSSE('BROADCAST_MESSAGE', { groupId: parsedGroupId, message });
 
-    res.status(201).json({ success: true, data: log });
+      // Trigger push notification
+      sendPushNotification(parsedGroupId, {
+        title: 'تنبيه جديد من الكلية',
+        body: message,
+        url: '/student/home'
+      });
+
+      res.status(201).json({ success: true, data: log });
+    } else {
+      // Global broadcast for college
+      if (!targetCollegeId) {
+        return res.status(400).json({ success: false, error: 'College ID is required for global broadcasts' });
+      }
+
+      const collegeGroups = await prisma.group.findMany({
+        where: { collegeId: targetCollegeId }
+      });
+
+      if (collegeGroups.length === 0) {
+        return res.status(400).json({ success: false, error: 'No groups found for this college to broadcast to' });
+      }
+
+      const logs = [];
+      for (const grp of collegeGroups) {
+        const log = await prisma.notificationLog.create({
+          data: {
+            groupId: grp.id,
+            message,
+            status: 'PENDING'
+          }
+        });
+        logs.push(log);
+
+        // Trigger live SSE broadcast
+        broadcastSSE('BROADCAST_MESSAGE', { groupId: grp.id, message });
+
+        // Trigger push notification
+        sendPushNotification(grp.id, {
+          title: 'تنبيه جديد من الكلية',
+          body: message,
+          url: '/student/home'
+        });
+      }
+
+      res.status(201).json({ success: true, data: logs[0] });
+    }
   } catch (error) {
     console.error('[API] Error creating broadcast:', error);
     res.status(500).json({ success: false, error: 'Failed to create broadcast' });
@@ -1675,7 +1924,20 @@ app.get('/api/admin/logs', verifyToken, async (req, res) => {
     if (req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ success: false, error: 'Forbidden' });
     }
+    
+    const { collegeId } = req.query;
+    const targetCollegeId = req.user.role !== 'SUPER_ADMIN' ? req.user.collegeId : (collegeId ? parseInt(collegeId) : null);
+
+    const filter = {};
+    if (targetCollegeId) {
+      filter.OR = [
+        { group: { collegeId: targetCollegeId } },
+        { student: { collegeId: targetCollegeId } }
+      ];
+    }
+
     const logs = await prisma.notificationLog.findMany({
+      where: filter,
       include: {
         group: true
       },

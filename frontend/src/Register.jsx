@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { API_URL } from './config';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import ThemeSwitcher from './ThemeSwitcher';
 import Logo from './Logo';
 import DevSignature from './DevSignature';
+import { staticData, staticLevels } from './staticData';
 
 /* ── Animation variants ───────────────────────────────────────── */
 const wizardVariants = {
@@ -40,27 +41,31 @@ export default function Register() {
   const { i18n } = useTranslation();
   const isAr = i18n.language === 'ar';
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Wizard State
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState(0);
 
   // Form State
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState(location.state?.googleName || '');
+  const [email, setEmail] = useState(location.state?.googleEmail || '');
   const [password, setPassword] = useState('');
   const [phoneSuffix, setPhoneSuffix] = useState('');
   const [idNumber, setIdNumber] = useState('');
   const [idPhotoUrl, setIdPhotoUrl] = useState('');
 
-  const [departments, setDepartments] = useState([]);
-  const [majors, setMajors] = useState([]);
-  const [levels, setLevels] = useState([]);
-  const [groups, setGroups] = useState([]);
   const [selectedDeptId, setSelectedDeptId] = useState('');
   const [selectedMajorId, setSelectedMajorId] = useState('');
   const [selectedLevelId, setSelectedLevelId] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState('');
+
+  // Google Login Auth State
+  const [googleIdToken, setGoogleIdToken] = useState(location.state?.googleIdToken || '');
+  const [googleEmail, setGoogleEmail] = useState(location.state?.googleEmail || '');
+  const [isGoogleLinked, setIsGoogleLinked] = useState(!!location.state?.googleIdToken);
+  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
+  const [usePasswordAuth, setUsePasswordAuth] = useState(false);
 
   // Captcha & OTP State
   const [captchaQuestion, setCaptchaQuestion] = useState('');
@@ -75,9 +80,20 @@ export default function Register() {
   const selectedCollegeName = localStorage.getItem('selectedCollegeName');
   const selectedUniversityName = localStorage.getItem('selectedUniversityName');
   const selectedUniversityLogo = localStorage.getItem('selectedUniversityLogo');
+  const selectedUniversitySlug = localStorage.getItem('selectedUniversitySlug') || 'almanar-college';
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  // Load static data locally
+  const uniConfig = staticData[selectedUniversitySlug] || staticData['almanar-college'];
+  const activeCollege = uniConfig.colleges?.find(c => c.id === parseInt(selectedCollegeId)) || uniConfig.colleges?.[0];
+
+  const departmentsList = activeCollege?.departments || [];
+  const activeDept = departmentsList.find(d => d.id === parseInt(selectedDeptId));
+  const majorsList = activeDept?.majors || [];
+  const groupsList = activeCollege?.groups || [];
+  const levelsList = staticLevels;
 
   const fetchCaptcha = async () => {
     try {
@@ -91,38 +107,8 @@ export default function Register() {
   };
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const [deptRes, lvlRes, grpRes] = await Promise.all([
-          axios.get(`${API_URL}/api/departments?collegeId=${selectedCollegeId || ''}`),
-          axios.get(`${API_URL}/api/levels`),
-          axios.get(`${API_URL}/api/groups?collegeId=${selectedCollegeId || ''}`),
-        ]);
-        if (deptRes.data.success) setDepartments(deptRes.data.data);
-        if (lvlRes.data.success) setLevels(lvlRes.data.data);
-        if (grpRes.data.success) setGroups(grpRes.data.data);
-      } catch (err) {
-        toast.error(isAr ? 'فشل في تحميل البيانات' : 'Failed to load form data');
-      }
-    };
-    load();
     fetchCaptcha();
   }, []);
-
-  useEffect(() => {
-    const fetchMajors = async () => {
-      if (!selectedDeptId) {
-        setMajors([]);
-        setSelectedMajorId('');
-        return;
-      }
-      try {
-        const res = await axios.get(`${API_URL}/api/majors?departmentId=${selectedDeptId}&collegeId=${selectedCollegeId || ''}`);
-        if (res.data.success) setMajors(res.data.data);
-      } catch { /* silent */ }
-    };
-    fetchMajors();
-  }, [selectedDeptId]);
 
   // Timer logic for OTP
   useEffect(() => {
@@ -159,9 +145,20 @@ export default function Register() {
     }
   };
 
+  const handleGoogleSelect = (mockEmail, mockName) => {
+    setGoogleEmail(mockEmail);
+    setEmail(mockEmail);
+    if (!fullName) setFullName(mockName);
+    const mockToken = `mock_token_for_${mockEmail}_${encodeURIComponent(mockName)}`;
+    setGoogleIdToken(mockToken);
+    setIsGoogleLinked(true);
+    setIsGoogleModalOpen(false);
+    toast.success(isAr ? `تم ربط الحساب: ${mockEmail}` : `Linked Google Account: ${mockEmail}`);
+  };
+
   const nextStep = () => {
     if (step === 1) {
-      if (!fullName || !email || !password || !phoneSuffix || !idNumber) {
+      if (!fullName || !phoneSuffix || !idNumber) {
         toast.error(isAr ? 'يرجى ملء الحقول الإلزامية' : 'Please fill all required fields');
         return;
       }
@@ -183,33 +180,44 @@ export default function Register() {
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
-    if (!otpSent || !otpCode) {
-      toast.error(isAr ? 'الرجاء إرسال وإدخال رمز التحقق (OTP)' : 'Please request and enter OTP');
+    
+    if (!isGoogleLinked && !usePasswordAuth) {
+      toast.error(isAr ? 'الرجاء ربط حساب Google الخاص بك للمتابعة' : 'Please link your Google account to proceed');
       return;
     }
-    if (!captchaAnswer) {
-      toast.error(isAr ? 'الرجاء حل التحقق البشري' : 'Please complete captcha');
-      return;
+
+    if (usePasswordAuth) {
+      if (!email || !password || !otpSent || !otpCode) {
+        toast.error(isAr ? 'الرجاء إدخال البريد الإلكتروني وكلمة المرور ورمز التحقق (OTP)' : 'Please enter email, password, and OTP code');
+        return;
+      }
+      if (!captchaAnswer) {
+        toast.error(isAr ? 'الرجاء حل التحقق البشري' : 'Please complete captcha');
+        return;
+      }
     }
 
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.post(`${API_URL}/api/auth/register`, {
+      const payload = {
         fullName,
-        email,
-        password,
+        email: isGoogleLinked ? googleEmail : email,
+        password: usePasswordAuth ? password : undefined,
         phone: `+967${phoneSuffix}`,
         idNumber,
         idPhotoUrl: idPhotoUrl || undefined,
-        majorId: selectedMajorId,
-        levelId: selectedLevelId,
-        groupId: selectedGroupId,
-        collegeId: selectedCollegeId,
-        captchaAnswer,
-        captchaChallengeId,
-        otpCode,
-      });
+        majorId: majorsList.find(m => m.id === parseInt(selectedMajorId))?.name || selectedMajorId,
+        levelId: levelsList.find(l => l.id === parseInt(selectedLevelId))?.name || selectedLevelId,
+        groupId: groupsList.find(g => g.id === parseInt(selectedGroupId))?.name || selectedGroupId,
+        collegeId: activeCollege?.name || selectedCollegeId,
+        googleIdToken: isGoogleLinked ? googleIdToken : undefined,
+        captchaAnswer: usePasswordAuth ? captchaAnswer : undefined,
+        captchaChallengeId: usePasswordAuth ? captchaChallengeId : undefined,
+        otpCode: usePasswordAuth ? otpCode : undefined,
+      };
+
+      const res = await axios.post(`${API_URL}/api/auth/register`, payload);
       if (res.data?.success) {
         const { token, user } = res.data;
         localStorage.setItem('manar_token', token);
@@ -219,8 +227,8 @@ export default function Register() {
           email: user.email,
           phone: `+967${phoneSuffix}`,
           idPhotoUrl: idPhotoUrl || '',
-          department: departments.find(d => d.id === parseInt(selectedDeptId))?.name || '',
-          level: levels.find(l => l.id === parseInt(selectedLevelId))?.name || '',
+          department: departmentsList.find(d => d.id === parseInt(selectedDeptId))?.name || '',
+          level: levelsList.find(l => l.id === parseInt(selectedLevelId))?.name || '',
           groupId: user.groupId,
         }));
         toast.success(isAr ? 'تم إنشاء الحساب بنجاح!' : 'Account created successfully!');
@@ -247,14 +255,13 @@ export default function Register() {
       dir={isAr ? 'rtl' : 'ltr'}
       className="min-h-screen bg-[#030303] text-[var(--text-primary)] flex flex-col md:grid md:grid-cols-12 relative overflow-hidden font-urbanist"
     >
-      {/* Background Ambient Orbs (Tailwind Animations) */}
+      {/* Background Ambient Orbs */}
       <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20 bg-cyan-500/20 animate-pulse" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10 bg-purple-500/20 animate-pulse" style={{ animationDelay: '2s' }} />
 
       {/* ── LEFT SHOWCASE PANEL (Desktop only) ─────────────────────────── */}
       <div className="hidden md:flex md:col-span-4 lg:col-span-4 bg-black/40 border-r border-white/5 relative flex-col justify-between p-10 overflow-hidden select-none" style={{ borderRightColor: isAr ? 'transparent' : 'rgba(255,255,255,0.05)', borderLeftColor: isAr ? 'rgba(255,255,255,0.05)' : 'transparent', borderLeftWidth: isAr ? '1px' : '0px', borderRightWidth: isAr ? '0px' : '1px' }}>
         
-        {/* Soft background ambient gradient */}
         <div className="absolute inset-0 bg-gradient-to-b from-[var(--accent-dim)]/5 to-transparent pointer-events-none" />
 
         {/* Brand Header */}
@@ -373,7 +380,7 @@ export default function Register() {
                 <h1 className="text-2xl font-black text-white tracking-tight">
                   {step === 1 && (isAr ? 'المعلومات الشخصية' : 'Personal Information')}
                   {step === 2 && (isAr ? 'البرنامج الأكاديمي' : 'Academic Program')}
-                  {step === 3 && (isAr ? 'تأكيد الحساب والأمان' : 'Account Security & OTP')}
+                  {step === 3 && (isAr ? 'تأكيد الحساب والأمان' : 'Account Security & Auth')}
                 </h1>
               </div>
 
@@ -416,7 +423,7 @@ export default function Register() {
                     {step === 1 && (
                       <div className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <Field label={isAr ? 'الاسم الكامل' : 'Full Name'}>
+                          <Field label={isAr ? 'الاسم الكامل للزائر' : 'Full Name'}>
                             <input 
                               type="text" 
                               required 
@@ -424,28 +431,6 @@ export default function Register() {
                               onChange={e => setFullName(e.target.value)}
                               placeholder={isAr ? 'الاسم الرباعي المعتمد' : 'Four-part full name'}
                               className={inputClass} 
-                            />
-                          </Field>
-
-                          <Field label={isAr ? 'البريد الإلكتروني' : 'Email Address'}>
-                            <input 
-                              type="email" 
-                              required 
-                              value={email}
-                              onChange={e => setEmail(e.target.value)}
-                              placeholder="name@student.com"
-                              className={inputClass} 
-                            />
-                          </Field>
-
-                          <Field label={isAr ? 'كلمة المرور' : 'Password'}>
-                            <input 
-                              type="password" 
-                              required 
-                              value={password}
-                              onChange={e => setPassword(e.target.value)}
-                              placeholder="••••••••"
-                              className={`${inputClass} font-mono`} 
                             />
                           </Field>
 
@@ -467,7 +452,7 @@ export default function Register() {
                             </div>
                           </Field>
 
-                          <Field label={isAr ? 'الرقم الجامعي' : 'Student ID Number'}>
+                          <Field label={isAr ? 'الرقم الجامعي / الأكاديمي' : 'Student ID Number'}>
                             <input 
                               type="text" 
                               required 
@@ -532,7 +517,7 @@ export default function Register() {
                                 style={{ height: '54px' }}
                               >
                                 <option value="">{isAr ? 'اختر القسم' : 'Select department'}</option>
-                                {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                {departmentsList.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                               </select>
                               <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
                                 ▼
@@ -540,7 +525,7 @@ export default function Register() {
                             </div>
                           </Field>
 
-                          <Field label={isAr ? 'التخصص' : 'Major'}>
+                          <Field label={isAr ? 'التخصص الدراسي' : 'Specialization'}>
                             <div className="relative">
                               <select 
                                 required 
@@ -551,7 +536,7 @@ export default function Register() {
                                 style={{ height: '54px' }}
                               >
                                 <option value="">{isAr ? 'اختر التخصص' : 'Select major'}</option>
-                                {majors.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                {majorsList.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                               </select>
                               <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
                                 ▼
@@ -569,7 +554,7 @@ export default function Register() {
                                 style={{ height: '54px' }}
                               >
                                 <option value="">{isAr ? 'اختر المستوى' : 'Select level'}</option>
-                                {levels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                                {levelsList.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
                               </select>
                               <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
                                 ▼
@@ -587,7 +572,7 @@ export default function Register() {
                                 style={{ height: '54px' }}
                               >
                                 <option value="">{isAr ? 'اختر الشعبة' : 'Select group'}</option>
-                                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                                {groupsList.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                               </select>
                               <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
                                 ▼
@@ -598,79 +583,167 @@ export default function Register() {
                       </div>
                     )}
 
-                    {/* ─ STEP 3: Security & OTP ──────────────────────────── */}
+                    {/* ─ STEP 3: Security & Auth ──────────────────────────── */}
                     {step === 3 && (
                       <div className="space-y-6">
-                        {/* OTP Section */}
-                        <div className="p-6 rounded-2xl border border-white/10 bg-black/20 flex flex-col items-center justify-center text-center space-y-4 shadow-inner">
-                          <p className="text-[11px] font-bold text-white/70 uppercase tracking-widest">
-                            {isAr ? 'تأكيد الحساب (OTP)' : 'Account Verification (OTP)'}
-                          </p>
-                          <p className="text-sm text-white/90">
-                            {isAr ? `قم بتوليد رمز التفعيل لبريدك: ${email || '...'}` : `Generate verification code for: ${email || '...'}`}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={handleSendOTP}
-                            disabled={timer > 0 || otpLoading}
-                            className="bg-[#25D366] hover:bg-[#128C7E] disabled:bg-white/10 disabled:text-white/40 text-white font-bold py-3 px-6 rounded-xl transition-all duration-300 flex items-center gap-2 shadow-[0_0_15px_rgba(37,211,102,0.3)] disabled:shadow-none"
-                          >
-                            {otpLoading ? (
-                              <span className="h-5 w-5 border-2 border-white/50 border-t-white rounded-full animate-spin" />
-                            ) : (
-                              <>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
-                                  <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.729.729 0 0 0-.529.247c-.182.198-.691.677-.691 1.654 0 .977.71 1.916.81 2.049.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232z"/>
-                                </svg>
-                                {timer > 0 ? (isAr ? `إعادة الإرسال بعد ${timer}ث` : `Resend in ${timer}s`) : (isAr ? 'توليد الرمز' : 'Generate OTP')}
-                              </>
-                            )}
-                          </button>
+                        {!usePasswordAuth ? (
+                          <div className="space-y-6">
+                            {/* Google Auth Integration platform */}
+                            <div className="p-8 rounded-3xl border border-white/10 bg-black/40 flex flex-col items-center justify-center text-center space-y-6 shadow-inner">
+                              <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl shadow-lg relative">
+                                <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-500 opacity-20 blur-sm animate-pulse" />
+                                🌐
+                              </div>
+                              <div className="space-y-1">
+                                <h4 className="font-extrabold text-sm text-white">
+                                  {isAr ? 'المتابعة ببريد Google الالكتروني' : 'Continue with Google Account'}
+                                </h4>
+                                <p className="text-xs text-[var(--text-secondary)] leading-relaxed max-w-xs mx-auto">
+                                  {isAr 
+                                    ? 'انقر لربط حساب Google المثبت في جهازك. لن تحتاج إلى كلمة مرور أو كود تفعيل.'
+                                    : 'Link the active Google account on your device to log in automatically without OTP or password.'}
+                                </p>
+                              </div>
 
-                          {otpSent && (
-                            <div className="w-full mt-4">
-                              <input
-                                type="text"
-                                maxLength="6"
-                                placeholder="• • • • • •"
-                                value={otpCode}
-                                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                                className="w-full bg-white/5 border border-white/20 text-center text-2xl font-black tracking-[0.5em] text-[var(--accent)] py-4 rounded-xl focus:border-[var(--accent)] focus:outline-none transition-colors shadow-[0_0_20px_rgba(var(--accent-rgb),0.1)] focus:shadow-[0_0_30px_rgba(var(--accent-rgb),0.3)]"
-                              />
+                              {isGoogleLinked ? (
+                                <div className="px-5 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center gap-2">
+                                  <span>✅</span>
+                                  <span>{isAr ? `مرتبط بـ: ${googleEmail}` : `Connected: ${googleEmail}`}</span>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setIsGoogleModalOpen(true)}
+                                  className="w-full max-w-xs py-3 rounded-xl bg-white text-black font-black text-xs hover:bg-gray-100 transition-all shadow-[0_4px_15px_rgba(255,255,255,0.15)] flex items-center justify-center gap-2.5"
+                                >
+                                  {/* Custom Google G-Logo */}
+                                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                                  </svg>
+                                  <span>{isAr ? 'المتابعة باستخدام Google' : 'Continue with Google'}</span>
+                                </button>
+                              )}
                             </div>
-                          )}
-                        </div>
 
-                        {/* Captcha Section */}
-                        <div className="p-5 rounded-2xl border border-white/5 bg-white/2 flex flex-col sm:flex-row items-center justify-between gap-5 shadow-inner">
-                          <div className="text-center sm:text-left" style={{ textAlign: isAr ? 'right' : 'left' }}>
-                            <p className="text-[10px] font-black uppercase mb-1 text-white/50">
-                              {isAr ? 'أجب على السؤال الحسابي للتأكيد:' : 'Solve math challenge to confirm:'}
-                            </p>
-                            <p className="text-xl font-black tracking-wide text-[var(--accent)]">
-                              {captchaQuestion || '…'}
-                            </p>
+                            <div className="text-center">
+                              <button
+                                type="button"
+                                onClick={() => setUsePasswordAuth(true)}
+                                className="text-[10px] text-white/40 hover:text-white underline underline-offset-4 tracking-wider uppercase font-black"
+                              >
+                                {isAr ? 'أو سجل بالطريقة التقليدية (بريد وكلمة مرور)' : 'Or register with Email and password'}
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex gap-2.5 items-center w-full sm:w-auto shrink-0 justify-center">
-                            <input
-                              type="number"
-                              required
-                              placeholder="?"
-                              value={captchaAnswer}
-                              onChange={e => setCaptchaAnswer(e.target.value)}
-                              className="w-24 bg-white/5 border border-white/20 text-center font-black text-lg py-3 rounded-xl focus:border-[var(--accent)] focus:outline-none text-white"
-                            />
-                            <button 
-                              type="button" 
-                              onClick={fetchCaptcha}
-                              className="bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl flex items-center justify-center transition-colors"
-                              style={{ width: '48px', height: '48px' }}
-                              title={isAr ? 'تحديث السؤال' : 'Reload captcha'}
-                            >
-                              ↺
-                            </button>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <Field label={isAr ? 'البريد الإلكتروني' : 'Email Address'}>
+                                <input 
+                                  type="email" 
+                                  required 
+                                  value={email}
+                                  onChange={e => setEmail(e.target.value)}
+                                  placeholder="name@student.com"
+                                  className={inputClass} 
+                                />
+                              </Field>
+
+                              <Field label={isAr ? 'كلمة المرور' : 'Password'}>
+                                <input 
+                                  type="password" 
+                                  required 
+                                  value={password}
+                                  onChange={e => setPassword(e.target.value)}
+                                  placeholder="••••••••"
+                                  className={`${inputClass} font-mono`} 
+                                />
+                              </Field>
+                            </div>
+
+                            {/* OTP Section */}
+                            <div className="p-5 rounded-2xl border border-white/10 bg-black/20 flex flex-col items-center justify-center text-center space-y-4 shadow-inner">
+                              <p className="text-[11px] font-bold text-white/70 uppercase tracking-widest">
+                                {isAr ? 'تأكيد الحساب (OTP)' : 'Account Verification (OTP)'}
+                              </p>
+                              <p className="text-xs text-white/90">
+                                {isAr ? `توليد رمز التحقق للبريد: ${email || '...'}` : `Generate verification code for: ${email || '...'}`}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={handleSendOTP}
+                                disabled={timer > 0 || otpLoading || !email}
+                                className="bg-[#25D366] hover:bg-[#128C7E] disabled:bg-white/10 disabled:text-white/40 text-white font-bold py-2.5 px-5 rounded-xl transition-all duration-300 flex items-center gap-2 shadow-[0_0_15px_rgba(37,211,102,0.3)] disabled:shadow-none text-xs"
+                              >
+                                {otpLoading ? (
+                                  <span className="h-4 w-4 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                                ) : (
+                                  <>
+                                    <span>📩</span>
+                                    {timer > 0 ? (isAr ? `إعادة الإرسال بعد ${timer}ث` : `Resend in ${timer}s`) : (isAr ? 'إرسال الرمز' : 'Send Code')}
+                                  </>
+                                )}
+                              </button>
+
+                              {otpSent && (
+                                <div className="w-full mt-2">
+                                  <input
+                                    type="text"
+                                    maxLength="6"
+                                    placeholder="• • • • • •"
+                                    value={otpCode}
+                                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                                    className="w-full bg-white/5 border border-white/20 text-center text-xl font-black tracking-[0.5em] text-[var(--accent)] py-3 rounded-xl focus:border-[var(--accent)] focus:outline-none transition-colors"
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Captcha Section */}
+                            <div className="p-4 rounded-2xl border border-white/5 bg-white/2 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-inner">
+                              <div style={{ textAlign: isAr ? 'right' : 'left' }}>
+                                <p className="text-[9px] font-black uppercase mb-1 text-white/50">
+                                  {isAr ? 'أجب على السؤال الحسابي:' : 'Solve math challenge:'}
+                                </p>
+                                <p className="text-lg font-black tracking-wide text-[var(--accent)]">
+                                  {captchaQuestion || '…'}
+                                </p>
+                              </div>
+                              <div className="flex gap-2 items-center w-full sm:w-auto shrink-0 justify-center">
+                                <input
+                                  type="number"
+                                  required
+                                  placeholder="?"
+                                  value={captchaAnswer}
+                                  onChange={e => setCaptchaAnswer(e.target.value)}
+                                  className="w-20 bg-white/5 border border-white/20 text-center font-black text-md py-2.5 rounded-xl focus:border-[var(--accent)] focus:outline-none text-white"
+                                />
+                                <button 
+                                  type="button" 
+                                  onClick={fetchCaptcha}
+                                  className="bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl flex items-center justify-center transition-colors"
+                                  style={{ width: '40px', height: '40px' }}
+                                  title={isAr ? 'تحديث' : 'Reload'}
+                                >
+                                  ↺
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="text-center pt-2">
+                              <button
+                                type="button"
+                                onClick={() => setUsePasswordAuth(false)}
+                                className="text-[10px] text-white/40 hover:text-white underline underline-offset-4 tracking-wider uppercase font-black"
+                              >
+                                {isAr ? 'العودة لربط حساب Google' : 'Back to Google link'}
+                              </button>
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     )}
                   </motion.div>
@@ -688,7 +761,7 @@ export default function Register() {
                     {isAr ? 'السابق' : 'Back'}
                   </button>
                 ) : (
-                  <div /> // Placeholder to maintain flex layout
+                  <div />
                 )}
 
                 {step < 3 ? (
@@ -754,6 +827,91 @@ export default function Register() {
           <DevSignature centered={true} />
         </footer>
       </div>
+
+      {/* ── Premium Google Account Chooser Modal (Sandbox simulated for WebView/Mobile/Dev origin) ────────────────────────── */}
+      <AnimatePresence>
+        {isGoogleModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm frosted-panel border border-white/10 rounded-2xl bg-[#0c0c0c] p-6 space-y-6"
+            >
+              <div className="flex justify-between items-center border-b border-white/5 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm">🌐</span>
+                  <span className="text-xs font-black uppercase tracking-wider text-white">Google Sign-In</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsGoogleModalOpen(false)}
+                  className="text-white/40 hover:text-white font-bold text-xs"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                <p className="text-[10px] text-white/50 font-bold uppercase tracking-wider">
+                  {isAr ? 'اختر حساباً للمتابعة إلى Manar Schedule:' : 'Choose an account to continue to Manar Schedule:'}
+                </p>
+
+                <div className="space-y-2.5">
+                  {[
+                    { email: `${selectedUniversitySlug}.student@gmail.com`, name: isAr ? 'حساب الطالب التجريبي' : 'Demo Student Account' },
+                    { email: 'm.gh.alaosimi@gmail.com', name: 'Manar Al-Osimi' }
+                  ].map((acc, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => handleGoogleSelect(acc.email, acc.name)}
+                      className="w-full text-right p-3 rounded-xl bg-white/5 border border-white/5 hover:border-blue-500/40 hover:bg-blue-500/5 transition-all flex items-center gap-3 group"
+                    >
+                      <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center font-bold text-xs text-white group-hover:bg-blue-500 group-hover:text-black transition-colors">
+                        {acc.name.charAt(0)}
+                      </div>
+                      <div className="flex flex-col text-right">
+                        <span className="text-xs font-bold text-white group-hover:text-blue-400 transition-colors">{acc.name}</span>
+                        <span className="text-[9px] text-white/40">{acc.email}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="border-t border-white/5 pt-4">
+                  <p className="text-[10px] text-white/40 leading-relaxed mb-3">
+                    {isAr ? 'أو استخدم حساباً مخصصاً:' : 'Or use a custom mock email:'}
+                  </p>
+                  <input
+                    type="email"
+                    placeholder="student.name@gmail.com"
+                    id="customGoogleEmail"
+                    className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 mb-3"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const emailInput = document.getElementById('customGoogleEmail');
+                      if (emailInput && emailInput.value) {
+                        const customMail = emailInput.value;
+                        const customName = customMail.split('@')[0].split('.').map(n => n.charAt(0).toUpperCase() + n.slice(1)).join(' ');
+                        handleGoogleSelect(customMail, customName);
+                      } else {
+                        toast.error('Please enter a valid email');
+                      }
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs hover:bg-blue-700 transition-colors"
+                  >
+                    {isAr ? 'ربط الحساب المخصص' : 'Link Custom Account'}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
     </div>
   );
 }

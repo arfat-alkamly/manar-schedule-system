@@ -24,7 +24,22 @@ export default function GroupManagement() {
 
   const fetchGroups = async () => {
     try {
-      const res = await axios.get(`${API_URL}/api/groups`);
+      const token = localStorage.getItem('manar_token');
+      const userJson = localStorage.getItem('manar_user');
+      let userObj = null;
+      try { userObj = JSON.parse(userJson); } catch {}
+
+      let url = `${API_URL}/api/groups`;
+      if (userObj?.role === 'SUPER_ADMIN') {
+        const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+        if (selCollegeId) {
+          url += `?collegeId=${selCollegeId}`;
+        }
+      }
+
+      const res = await axios.get(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       if (res.data && res.data.success) {
         setGroups(res.data.data);
       } else {
@@ -38,7 +53,22 @@ export default function GroupManagement() {
 
   const fetchRooms = async () => {
     try {
-      const res = await axios.get(`${API_URL}/api/rooms`);
+      const token = localStorage.getItem('manar_token');
+      const userJson = localStorage.getItem('manar_user');
+      let userObj = null;
+      try { userObj = JSON.parse(userJson); } catch {}
+
+      let url = `${API_URL}/api/rooms`;
+      if (userObj?.role === 'SUPER_ADMIN') {
+        const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+        if (selCollegeId) {
+          url += `?collegeId=${selCollegeId}`;
+        }
+      }
+
+      const res = await axios.get(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       if (res.data && res.data.success) {
         setRooms(res.data.data);
       } else {
@@ -53,6 +83,17 @@ export default function GroupManagement() {
   useEffect(() => {
     fetchGroups();
     fetchRooms();
+
+    const handleCollegeSwitch = () => {
+      console.log('[GroupManagement] College switch event detected, reloading groups & rooms.');
+      fetchGroups();
+      fetchRooms();
+    };
+
+    window.addEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    return () => {
+      window.removeEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    };
   }, []);
 
   const openEdit = (type, item) => {
@@ -93,12 +134,21 @@ export default function GroupManagement() {
     const type = editingItem.type;
     const isNew = !editingItem.item;
     const token = localStorage.getItem('manar_token');
+    const userJson = localStorage.getItem('manar_user');
+    let userObj = null;
+    try { userObj = JSON.parse(userJson); } catch {}
 
     try {
       if (type === 'groups') {
         const payload = { name: formState.name };
         if (!isNew) {
           payload.id = formState.id;
+        }
+        if (userObj?.role === 'SUPER_ADMIN') {
+          const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+          if (selCollegeId) {
+            payload.collegeId = parseInt(selCollegeId);
+          }
         }
         await axios.post(`${API_URL}/api/groups`, payload, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}
@@ -112,6 +162,12 @@ export default function GroupManagement() {
         };
         if (!isNew) {
           payload.id = formState.id;
+        }
+        if (userObj?.role === 'SUPER_ADMIN') {
+          const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+          if (selCollegeId) {
+            payload.collegeId = parseInt(selCollegeId);
+          }
         }
         await axios.post(`${API_URL}/api/rooms`, payload, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}

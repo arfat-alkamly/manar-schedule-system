@@ -55,6 +55,63 @@ function AppLayout() {
   const navigate = useNavigate();
   const path = location.pathname;
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [tenants, setTenants] = useState([]);
+
+  // ── Persistent Theme Color application ───────────────────────────────────
+  useEffect(() => {
+    const applyTheme = () => {
+      const userJson = localStorage.getItem('manar_user');
+      let user = null;
+      try { user = JSON.parse(userJson); } catch {}
+      
+      const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+      const color = isSuperAdmin 
+        ? localStorage.getItem('superadmin_selectedThemeColor')
+        : (user?.themeColor || localStorage.getItem('selectedUniversityThemeColor'));
+        
+      if (color) {
+        document.documentElement.style.setProperty('--accent', color);
+        document.documentElement.style.setProperty('--accent-glow', `${color}33`);
+        document.documentElement.style.setProperty('--accent-dim', `${color}1a`);
+      }
+    };
+    applyTheme();
+    window.addEventListener('MANAR_COLLEGE_SWITCH', applyTheme);
+    return () => window.removeEventListener('MANAR_COLLEGE_SWITCH', applyTheme);
+  }, []);
+
+  // ── Fetch Tenants for Super Admin Dropdown ───────────────────────────────
+  useEffect(() => {
+    const token = localStorage.getItem('manar_token');
+    const userJson = localStorage.getItem('manar_user');
+    if (!token || !userJson) return;
+    
+    let userObj = null;
+    try { userObj = JSON.parse(userJson); } catch {}
+    if (userObj?.role === 'SUPER_ADMIN') {
+      axios.get(`${API_URL}/api/tenants`)
+        .then(res => {
+          if (res.data?.success) {
+            setTenants(res.data.data);
+            // Auto-select first college if none is selected yet
+            const savedCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+            if (!savedCollegeId && res.data.data.length > 0) {
+              const firstUni = res.data.data[0];
+              if (firstUni.colleges && firstUni.colleges.length > 0) {
+                const firstCol = firstUni.colleges[0];
+                localStorage.setItem('superadmin_selectedCollegeId', firstCol.id);
+                localStorage.setItem('superadmin_selectedCollegeName', firstCol.name);
+                localStorage.setItem('superadmin_selectedUniversityName', firstUni.name);
+                localStorage.setItem('superadmin_selectedUniversityLogo', firstUni.logoUrl || '');
+                localStorage.setItem('superadmin_selectedThemeColor', firstUni.themeColor || '');
+                window.dispatchEvent(new CustomEvent('MANAR_COLLEGE_SWITCH'));
+              }
+            }
+          }
+        })
+        .catch(err => console.error('[App] Failed to load tenants for switcher:', err));
+    }
+  }, [path]);
 
   // ── Session Restoration: Auto-redirect on cold load ──────────────────────
   useEffect(() => {
@@ -189,11 +246,18 @@ function AppLayout() {
       console.error(e);
     }
   }
-  const universityLogoUrl = user?.universityLogo || localStorage.getItem('selectedUniversityLogo');
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const universityLogoUrl = isSuperAdmin
+    ? (localStorage.getItem('superadmin_selectedUniversityLogo') || '')
+    : (user?.universityLogo || localStorage.getItem('selectedUniversityLogo'));
 
   const getBrandedTitle = (isAr) => {
-    const uniName = user?.universityName || localStorage.getItem('selectedUniversityName');
-    const colName = user?.collegeName || localStorage.getItem('selectedCollegeName');
+    const uniName = isSuperAdmin
+      ? localStorage.getItem('superadmin_selectedUniversityName')
+      : (user?.universityName || localStorage.getItem('selectedUniversityName'));
+    const colName = isSuperAdmin
+      ? localStorage.getItem('superadmin_selectedCollegeName')
+      : (user?.collegeName || localStorage.getItem('selectedCollegeName'));
     
     if (uniName && colName) {
       if (uniName === colName) return uniName;
@@ -285,6 +349,53 @@ function AppLayout() {
             <span className="text-xs md:text-sm font-black tracking-wider uppercase truncate" style={{ color: 'var(--accent)' }}>
               {getBrandedTitle(isAr)}
             </span>
+            {user?.role === 'SUPER_ADMIN' && tenants.length > 0 && (
+              <div className="ms-3 relative">
+                <select
+                  value={localStorage.getItem('superadmin_selectedCollegeId') || ''}
+                  onChange={(e) => {
+                    const colId = parseInt(e.target.value);
+                    let selectedUni = null;
+                    let selectedCol = null;
+                    for (const uni of tenants) {
+                      const col = uni.colleges?.find(c => c.id === colId);
+                      if (col) {
+                        selectedUni = uni;
+                        selectedCol = col;
+                        break;
+                      }
+                    }
+                    if (selectedCol && selectedUni) {
+                      localStorage.setItem('superadmin_selectedCollegeId', selectedCol.id);
+                      localStorage.setItem('superadmin_selectedCollegeName', selectedCol.name);
+                      localStorage.setItem('superadmin_selectedUniversityName', selectedUni.name);
+                      localStorage.setItem('superadmin_selectedUniversityLogo', selectedUni.logoUrl || '');
+                      localStorage.setItem('superadmin_selectedThemeColor', selectedUni.themeColor || '');
+                      
+                      // Dispatch switch event
+                      window.dispatchEvent(new CustomEvent('MANAR_COLLEGE_SWITCH'));
+                      
+                      toast.success(isAr 
+                        ? `تم الانتقال إلى: ${selectedCol.name}` 
+                        : `Switched to: ${selectedCol.name}`
+                      );
+                    }
+                  }}
+                  className="bg-white/5 border border-white/10 rounded-lg text-[10px] font-black uppercase text-white/95 focus:outline-none focus:border-[var(--accent)] px-3 py-1.5 cursor-pointer hover:bg-white/10 transition-all"
+                  style={{ maxWidth: '160px' }}
+                >
+                  {tenants.map(uni => (
+                    <optgroup key={uni.id} label={uni.name} className="bg-[#0c0c0c] text-white/60">
+                      {uni.colleges?.map(col => (
+                        <option key={col.id} value={col.id} className="bg-[#0c0c0c] text-white">
+                          {col.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <ThemeSwitcher />

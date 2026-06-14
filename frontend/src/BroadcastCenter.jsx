@@ -15,21 +15,47 @@ export default function BroadcastCenter() {
   const [sentStatus, setSentStatus] = useState(null);
   const [groups, setGroups] = useState([]);
 
-  useEffect(() => {
-    const fetchGroups = async () => {
-      try {
-        const res = await axios.get(`${API_URL}/api/groups`);
-        if (res.data && res.data.success) {
-          setGroups(res.data.data);
-        } else {
-          throw new Error('API failed');
+  const fetchGroups = async () => {
+    try {
+      const token = localStorage.getItem('manar_token');
+      const userJson = localStorage.getItem('manar_user');
+      let userObj = null;
+      try { userObj = JSON.parse(userJson); } catch {}
+
+      let url = `${API_URL}/api/groups`;
+      if (userObj?.role === 'SUPER_ADMIN') {
+        const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+        if (selCollegeId) {
+          url += `?collegeId=${selCollegeId}`;
         }
-      } catch (err) {
-        console.error('Error fetching groups for broadcast target:', err);
-        toast.error(isAr ? 'فشل في تحميل المجموعات الأكاديمية المستهدفة.' : 'Failed to load target academic groups.');
       }
-    };
+
+      const res = await axios.get(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.data && res.data.success) {
+        setGroups(res.data.data);
+      } else {
+        throw new Error('API failed');
+      }
+    } catch (err) {
+      console.error('Error fetching groups for broadcast target:', err);
+      toast.error(isAr ? 'فشل في تحميل المجموعات الأكاديمية المستهدفة.' : 'Failed to load target academic groups.');
+    }
+  };
+
+  useEffect(() => {
     fetchGroups();
+
+    const handleCollegeSwitch = () => {
+      console.log('[BroadcastCenter] College switch event detected, reloading groups.');
+      fetchGroups();
+    };
+
+    window.addEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    return () => {
+      window.removeEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    };
   }, [isAr]);
 
   const handleSend = async (e) => {
@@ -40,11 +66,24 @@ export default function BroadcastCenter() {
     setSentStatus(null);
 
     const token = localStorage.getItem('manar_token');
+    const userJson = localStorage.getItem('manar_user');
+    let userObj = null;
+    try { userObj = JSON.parse(userJson); } catch {}
+
+    const payload = {
+      groupId: target,
+      message: message
+    };
+
+    if (userObj?.role === 'SUPER_ADMIN') {
+      const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+      if (selCollegeId) {
+        payload.collegeId = parseInt(selCollegeId);
+      }
+    }
+
     try {
-      const res = await axios.post(`${API_URL}/api/broadcasts`, {
-        groupId: target,
-        message: message
-      }, {
+      const res = await axios.post(`${API_URL}/api/broadcasts`, payload, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
 

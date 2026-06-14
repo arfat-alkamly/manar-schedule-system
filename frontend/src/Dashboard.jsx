@@ -126,7 +126,19 @@ export default function Dashboard() {
     try {
       setLoading(true);
       const token = localStorage.getItem('manar_token');
-      const res = await axios.get(`${API_URL}/api/schedules`, {
+      const userJson = localStorage.getItem('manar_user');
+      let userObj = null;
+      try { userObj = JSON.parse(userJson); } catch {}
+
+      let url = `${API_URL}/api/schedules`;
+      if (userObj?.role === 'SUPER_ADMIN') {
+        const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+        if (selCollegeId) {
+          url += `?collegeId=${selCollegeId}`;
+        }
+      }
+
+      const res = await axios.get(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.data && res.data.success) {
@@ -151,9 +163,16 @@ export default function Dashboard() {
       fetchSchedules();
     };
 
+    const handleCollegeSwitch = () => {
+      console.log('[AdminDashboard] College switch event detected, reloading schedules.');
+      fetchSchedules();
+    };
+
     window.addEventListener('MANAR_SCHEDULE_UPDATE', handleScheduleUpdate);
+    window.addEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
     return () => {
       window.removeEventListener('MANAR_SCHEDULE_UPDATE', handleScheduleUpdate);
+      window.removeEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
     };
   }, []);
 
@@ -266,6 +285,11 @@ export default function Dashboard() {
   const handleAddSchedule = async (e) => {
     e.preventDefault();
     const slot = TIME_SLOTS[parseInt(newScheduleForm.timeSlotIndex)];
+
+    const userJson = localStorage.getItem('manar_user');
+    let userObj = null;
+    try { userObj = JSON.parse(userJson); } catch {}
+
     const payload = {
       subjectName: newScheduleForm.subjectName,
       subjectCode: newScheduleForm.subjectCode,
@@ -278,6 +302,13 @@ export default function Dashboard() {
       startTime: slot.start,
       endTime: slot.end
     };
+
+    if (userObj?.role === 'SUPER_ADMIN') {
+      const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+      if (selCollegeId) {
+        payload.collegeId = parseInt(selCollegeId);
+      }
+    }
 
     try {
       const token = localStorage.getItem('manar_token');

@@ -18,7 +18,19 @@ export default function Students() {
     setLoading(true);
     try {
       const token = localStorage.getItem('manar_token');
-      const res = await axios.get(`${API_URL}/api/students`, {
+      const userJson = localStorage.getItem('manar_user');
+      let userObj = null;
+      try { userObj = JSON.parse(userJson); } catch {}
+
+      let url = `${API_URL}/api/students`;
+      if (userObj?.role === 'SUPER_ADMIN') {
+        const selCollegeId = localStorage.getItem('superadmin_selectedCollegeId');
+        if (selCollegeId) {
+          url += `?collegeId=${selCollegeId}`;
+        }
+      }
+
+      const res = await axios.get(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.data && res.data.success) {
@@ -34,6 +46,16 @@ export default function Students() {
 
   useEffect(() => {
     fetchStudents();
+
+    const handleCollegeSwitch = () => {
+      console.log('[Students] College switch event detected, reloading student list.');
+      fetchStudents();
+    };
+
+    window.addEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    return () => {
+      window.removeEventListener('MANAR_COLLEGE_SWITCH', handleCollegeSwitch);
+    };
   }, []);
 
   const handleImpersonate = async (student) => {
