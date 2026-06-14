@@ -10,25 +10,26 @@ import Logo from './Logo';
 import DevSignature from './DevSignature';
 
 /* ── Animation variants ───────────────────────────────────────── */
-const container = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.06 } },
+const wizardVariants = {
+  enter: (direction) => ({
+    x: direction > 0 ? 50 : -50,
+    opacity: 0
+  }),
+  center: {
+    zIndex: 1,
+    x: 0,
+    opacity: 1
+  },
+  exit: (direction) => ({
+    zIndex: 0,
+    x: direction < 0 ? 50 : -50,
+    opacity: 0
+  })
 };
-const item = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] } },
-};
-
-const SectionLabel = ({ children }) => (
-  <p className="text-[10px] font-black tracking-[0.25em] uppercase mb-4"
-     style={{ color: 'var(--accent)' }}>
-    {children}
-  </p>
-);
 
 const Field = ({ label, children }) => (
   <div className="space-y-2">
-    <label className="block text-[10px] font-black tracking-wider uppercase text-[var(--text-secondary)]">
+    <label className="block text-[10px] font-black tracking-wider uppercase text-white/50">
       {label}
     </label>
     {children}
@@ -40,6 +41,11 @@ export default function Register() {
   const isAr = i18n.language === 'ar';
   const navigate = useNavigate();
 
+  // Wizard State
+  const [step, setStep] = useState(1);
+  const [direction, setDirection] = useState(0);
+
+  // Form State
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,9 +62,14 @@ export default function Register() {
   const [selectedLevelId, setSelectedLevelId] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState('');
 
+  // Captcha & OTP State
   const [captchaQuestion, setCaptchaQuestion] = useState('');
   const [captchaChallengeId, setCaptchaChallengeId] = useState('');
   const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [timer, setTimer] = useState(0);
+  const [otpLoading, setOtpLoading] = useState(false);
 
   const selectedCollegeId = localStorage.getItem('selectedCollegeId');
   const selectedCollegeName = localStorage.getItem('selectedCollegeName');
@@ -113,8 +124,67 @@ export default function Register() {
     fetchMajors();
   }, [selectedDeptId]);
 
+  // Timer logic for OTP
+  useEffect(() => {
+    let interval = null;
+    if (timer > 0) {
+      interval = setInterval(() => {
+        setTimer((prev) => prev - 1);
+      }, 1000);
+    } else if (timer === 0) {
+      clearInterval(interval);
+    }
+    return () => clearInterval(interval);
+  }, [timer]);
+
+  const handleSendOTP = () => {
+    if (phoneSuffix.length < 9) {
+      toast.error(isAr ? 'الرجاء إدخال رقم هاتف صحيح' : 'Please enter a valid phone number');
+      return;
+    }
+    setOtpLoading(true);
+    // Simulate API Call for 1.5s
+    setTimeout(() => {
+      setOtpLoading(false);
+      setOtpSent(true);
+      setTimer(60);
+      toast.success(isAr ? 'تم إرسال رمز التحقق عبر واتساب!' : 'WhatsApp OTP sent successfully!');
+    }, 1500);
+  };
+
+  const nextStep = () => {
+    if (step === 1) {
+      if (!fullName || !email || !password || !phoneSuffix || !idNumber) {
+        toast.error(isAr ? 'يرجى ملء الحقول الإلزامية' : 'Please fill all required fields');
+        return;
+      }
+    }
+    if (step === 2) {
+      if (!selectedDeptId || !selectedMajorId || !selectedLevelId || !selectedGroupId) {
+        toast.error(isAr ? 'يرجى إكمال البيانات الأكاديمية' : 'Please complete academic details');
+        return;
+      }
+    }
+    setDirection(1);
+    setStep((prev) => prev + 1);
+  };
+
+  const prevStep = () => {
+    setDirection(-1);
+    setStep((prev) => prev - 1);
+  };
+
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
+    if (!otpSent || !otpCode) {
+      toast.error(isAr ? 'الرجاء إرسال وإدخال رمز التحقق (OTP)' : 'Please request and enter OTP');
+      return;
+    }
+    if (!captchaAnswer) {
+      toast.error(isAr ? 'الرجاء حل التحقق البشري' : 'Please complete captcha');
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
@@ -159,17 +229,19 @@ export default function Register() {
     }
   };
 
-  const inputClass = 'cmd-input w-full px-5 py-3 focus:border-[var(--accent)] transition-all duration-200 text-sm';
-  const selectClass = `${inputClass} appearance-none cursor-pointer bg-[#0c0c0c] pr-10 pl-5`;
+  const inputClass = 'w-full px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] transition-all duration-200 text-sm backdrop-blur-md';
+  const selectClass = `${inputClass} appearance-none cursor-pointer bg-[#0c0c0c]/80 pr-10 pl-5`;
+
+  const progressPercentage = step === 1 ? 33 : step === 2 ? 66 : 100;
 
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
       className="min-h-screen bg-[#030303] text-[var(--text-primary)] flex flex-col md:grid md:grid-cols-12 relative overflow-hidden font-urbanist"
     >
-      {/* Background Ambient Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20" style={{ backgroundColor: 'var(--accent)' }} />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10" style={{ backgroundColor: 'var(--accent)' }} />
+      {/* Background Ambient Orbs (Tailwind Animations) */}
+      <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20 bg-cyan-500/20 animate-pulse" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10 bg-purple-500/20 animate-pulse" style={{ animationDelay: '2s' }} />
 
       {/* ── LEFT SHOWCASE PANEL (Desktop only) ─────────────────────────── */}
       <div className="hidden md:flex md:col-span-4 lg:col-span-4 bg-black/40 border-r border-white/5 relative flex-col justify-between p-10 overflow-hidden select-none" style={{ borderRightColor: isAr ? 'transparent' : 'rgba(255,255,255,0.05)', borderLeftColor: isAr ? 'rgba(255,255,255,0.05)' : 'transparent', borderLeftWidth: isAr ? '1px' : '0px', borderRightWidth: isAr ? '0px' : '1px' }}>
@@ -218,17 +290,17 @@ export default function Register() {
 
           {/* Quick Checklist */}
           <div className="space-y-3 max-w-xs mx-auto text-[11px]">
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/2 border border-white/5">
-              <span>👤</span>
-              <span className="font-bold text-white/90">{isAr ? 'سجل ببياناتك وهويتك الجامعية' : 'Register with your student ID'}</span>
+            <div className={`flex items-center gap-3 p-3 rounded-2xl border transition-all duration-300 ${step >= 1 ? 'bg-white/10 border-white/20' : 'bg-white/2 border-white/5'}`}>
+              <span className={step >= 1 ? 'opacity-100' : 'opacity-50'}>👤</span>
+              <span className={`font-bold transition-opacity ${step >= 1 ? 'text-white' : 'text-white/50'}`}>{isAr ? 'المعلومات الشخصية' : 'Personal Info'}</span>
             </div>
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/2 border border-white/5">
-              <span>📚</span>
-              <span className="font-bold text-white/90">{isAr ? 'اختر قسمك وتخصصك الدراسي' : 'Select your department & major'}</span>
+            <div className={`flex items-center gap-3 p-3 rounded-2xl border transition-all duration-300 ${step >= 2 ? 'bg-white/10 border-white/20' : 'bg-white/2 border-white/5'}`}>
+              <span className={step >= 2 ? 'opacity-100' : 'opacity-50'}>📚</span>
+              <span className={`font-bold transition-opacity ${step >= 2 ? 'text-white' : 'text-white/50'}`}>{isAr ? 'البيانات الأكاديمية' : 'Academic Info'}</span>
             </div>
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/2 border border-white/5">
-              <span>🤖</span>
-              <span className="font-bold text-white/90">{isAr ? 'أجب على التحقق البشري للتأكيد' : 'Complete verification challenge'}</span>
+            <div className={`flex items-center gap-3 p-3 rounded-2xl border transition-all duration-300 ${step >= 3 ? 'bg-white/10 border-white/20' : 'bg-white/2 border-white/5'}`}>
+              <span className={step >= 3 ? 'opacity-100' : 'opacity-50'}>🛡️</span>
+              <span className={`font-bold transition-opacity ${step >= 3 ? 'text-white' : 'text-white/50'}`}>{isAr ? 'التحقق والأمان' : 'Verification & Security'}</span>
             </div>
           </div>
         </div>
@@ -269,28 +341,31 @@ export default function Register() {
         </header>
 
         {/* Main Content Area */}
-        <div className="flex-1 flex items-center justify-center p-6 md:p-10 overflow-y-auto">
-          <motion.div
-            variants={container}
-            initial="hidden"
-            animate="show"
-            className="w-full max-w-2xl"
-          >
+        <div className="flex-1 flex items-center justify-center p-6 md:p-10 overflow-y-auto w-full">
+          <div className="w-full max-w-2xl relative">
+            
             {/* Form Glassmorphism Wrapper */}
-            <motion.div 
-              variants={item}
-              className="frosted-panel rounded-3xl p-8 border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-3xl relative overflow-hidden"
-            >
-              {/* Top ambient color strip in the card header */}
-              <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)] opacity-40" />
+            <div className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
+              
+              {/* Progress Bar */}
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-white/5">
+                <motion.div 
+                  className="h-full bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)]"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progressPercentage}%` }}
+                  transition={{ duration: 0.5, ease: "easeInOut" }}
+                />
+              </div>
 
               {/* Title Section */}
-              <div className="text-center mb-8">
+              <div className="text-center mb-8 mt-4">
                 <p className="text-[10px] font-black tracking-[0.25em] uppercase mb-2" style={{ color: 'var(--accent)' }}>
-                  {isAr ? 'تسجيل طالب جديد' : 'STUDENT ENROLLMENT'}
+                  {isAr ? `الخطوة ${step} من 3` : `STEP ${step} OF 3`}
                 </p>
                 <h1 className="text-2xl font-black text-white tracking-tight">
-                  {isAr ? 'إنشاء حساب جديد' : 'Create Student Account'}
+                  {step === 1 && (isAr ? 'المعلومات الشخصية' : 'Personal Information')}
+                  {step === 2 && (isAr ? 'البرنامج الأكاديمي' : 'Academic Program')}
+                  {step === 3 && (isAr ? 'تأكيد الحساب والأمان' : 'Account Security & OTP')}
                 </h1>
               </div>
 
@@ -304,12 +379,7 @@ export default function Register() {
                     className="mb-6 overflow-hidden"
                   >
                     <div
-                      className="px-5 py-3 rounded-xl border text-xs font-bold flex items-center gap-2"
-                      style={{
-                        background: 'rgba(239,68,68,0.08)',
-                        borderColor: 'rgba(239,68,68,0.2)',
-                        color: '#fca5a5',
-                      }}
+                      className="px-5 py-3 rounded-xl border text-xs font-bold flex items-center gap-2 bg-red-500/10 border-red-500/20 text-red-400"
                     >
                       <span>⚠️</span>
                       <span>{error}</span>
@@ -318,276 +388,357 @@ export default function Register() {
                 )}
               </AnimatePresence>
 
-              {/* Registration Form */}
-              <form onSubmit={handleSubmit} className="space-y-8">
-                
-                {/* ─ Section 1: Account ──────────────────────────── */}
-                <div className="space-y-4">
-                  <SectionLabel>{isAr ? '01 — معلومات الحساب' : '01 — Account Info'}</SectionLabel>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field label={isAr ? 'الاسم الكامل' : 'Full Name'}>
-                      <input 
-                        type="text" 
-                        required 
-                        value={fullName}
-                        onChange={e => setFullName(e.target.value)}
-                        placeholder={isAr ? 'الاسم الرباعي المعتمد' : 'Four-part full name'}
-                        className={inputClass} 
-                      />
-                    </Field>
+              {/* Registration Form Wrapper with Slider */}
+              <div className="relative overflow-hidden min-h-[350px]">
+                <AnimatePresence custom={direction} mode="wait">
+                  <motion.div
+                    key={step}
+                    custom={direction}
+                    variants={wizardVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{
+                      x: { type: "spring", stiffness: 300, damping: 30 },
+                      opacity: { duration: 0.2 }
+                    }}
+                    className="w-full absolute inset-0 pb-4 overflow-y-auto hide-scrollbar"
+                  >
+                    {/* ─ STEP 1: Personal Info ──────────────────────────── */}
+                    {step === 1 && (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <Field label={isAr ? 'الاسم الكامل' : 'Full Name'}>
+                            <input 
+                              type="text" 
+                              required 
+                              value={fullName}
+                              onChange={e => setFullName(e.target.value)}
+                              placeholder={isAr ? 'الاسم الرباعي المعتمد' : 'Four-part full name'}
+                              className={inputClass} 
+                            />
+                          </Field>
 
-                    <Field label={isAr ? 'البريد الإلكتروني' : 'Email Address'}>
-                      <input 
-                        type="email" 
-                        required 
-                        value={email}
-                        onChange={e => setEmail(e.target.value)}
-                        placeholder="name@student.com"
-                        className={inputClass} 
-                      />
-                    </Field>
+                          <Field label={isAr ? 'البريد الإلكتروني' : 'Email Address'}>
+                            <input 
+                              type="email" 
+                              required 
+                              value={email}
+                              onChange={e => setEmail(e.target.value)}
+                              placeholder="name@student.com"
+                              className={inputClass} 
+                            />
+                          </Field>
 
-                    <Field label={isAr ? 'كلمة المرور' : 'Password'}>
-                      <input 
-                        type="password" 
-                        required 
-                        value={password}
-                        onChange={e => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className={`${inputClass} font-mono`} 
-                      />
-                    </Field>
+                          <Field label={isAr ? 'كلمة المرور' : 'Password'}>
+                            <input 
+                              type="password" 
+                              required 
+                              value={password}
+                              onChange={e => setPassword(e.target.value)}
+                              placeholder="••••••••"
+                              className={`${inputClass} font-mono`} 
+                            />
+                          </Field>
 
-                    <Field label={isAr ? 'رقم الهاتف' : 'Phone Number'}>
-                      <div className="cmd-input flex overflow-hidden p-0 relative" style={{ height: '54px' }}>
-                        <span className="px-4 flex items-center text-xs font-black border-r"
-                              style={{ borderColor: 'var(--border-color)', color: 'var(--accent)', background: 'var(--accent-dim)', letterSpacing: '0.05em' }}
-                              dir="ltr">
-                          +967
-                        </span>
-                        <input 
-                          type="tel" 
-                          required 
-                          value={phoneSuffix}
-                          onChange={e => { const v = e.target.value.replace(/\D/g,''); if (v.length <= 9) setPhoneSuffix(v); }}
-                          placeholder="7XXXXXXXX"
-                          className="flex-1 bg-transparent px-4 py-2 focus:outline-none font-mono text-sm"
-                          dir="ltr" 
-                        />
-                      </div>
-                    </Field>
+                          <Field label={isAr ? 'رقم الهاتف' : 'Phone Number'}>
+                            <div className="flex overflow-hidden relative rounded-xl border border-white/10 bg-white/5 backdrop-blur-md focus-within:border-[var(--accent)] transition-all duration-200" style={{ height: '54px' }}>
+                              <span className="px-4 flex items-center text-sm font-black border-r border-white/10 text-white/70 bg-black/20"
+                                    dir="ltr">
+                                +967
+                              </span>
+                              <input 
+                                type="tel" 
+                                required 
+                                value={phoneSuffix}
+                                onChange={e => { const v = e.target.value.replace(/\D/g,''); if (v.length <= 9) setPhoneSuffix(v); }}
+                                placeholder="7XXXXXXXX"
+                                className="flex-1 bg-transparent px-4 py-2 focus:outline-none font-mono text-sm text-white placeholder-white/30"
+                                dir="ltr" 
+                              />
+                            </div>
+                          </Field>
 
-                    <Field label={isAr ? 'الرقم الجامعي' : 'Student ID Number'}>
-                      <input 
-                        type="text" 
-                        required 
-                        value={idNumber}
-                        onChange={e => setIdNumber(e.target.value)}
-                        placeholder="2026-XXXXX"
-                        className={`${inputClass} font-mono`} 
-                      />
-                    </Field>
+                          <Field label={isAr ? 'الرقم الجامعي' : 'Student ID Number'}>
+                            <input 
+                              type="text" 
+                              required 
+                              value={idNumber}
+                              onChange={e => setIdNumber(e.target.value)}
+                              placeholder="2026-XXXXX"
+                              className={`${inputClass} font-mono`} 
+                            />
+                          </Field>
 
-                    <Field label={isAr ? 'صورة الهوية الجامعية (اختياري)' : 'ID Photo (optional)'}>
-                      <div className="relative">
-                        <input 
-                          type="file" 
-                          accept="image/*"
-                          onChange={(e) => {
-                            const file = e.target.files[0];
-                            if (file) {
-                              const reader = new FileReader();
-                              reader.onloadend = () => {
-                                setIdPhotoUrl(reader.result);
-                                toast.success(isAr ? 'تم تحميل الصورة!' : 'Image loaded!');
-                              };
-                              reader.readAsDataURL(file);
-                            }
-                          }}
-                          className="hidden" 
-                          id="idPhotoUpload"
-                        />
-                        <label 
-                          htmlFor="idPhotoUpload"
-                          className="cmd-input w-full flex items-center justify-between px-5 cursor-pointer hover:border-[var(--accent)] transition-colors duration-200"
-                          style={{ height: '54px' }}
-                        >
-                          <span className="text-[var(--text-secondary)] text-xs font-semibold truncate max-w-[75%]">
-                            {idPhotoUrl 
-                              ? (isAr ? '✅ تم اختيار صورة' : '✅ Image Selected') 
-                              : (isAr ? 'اختر ملف صورة...' : 'Choose image file...')}
-                          </span>
-                          <span className="bg-white/5 border border-white/10 hover:bg-white/10 text-[9px] font-black tracking-wider uppercase px-2.5 py-1.5 rounded-lg text-gray-300">
-                            {isAr ? 'رفع ملف' : 'Browse'}
-                          </span>
-                        </label>
-                      </div>
-                    </Field>
-                  </div>
-                </div>
-
-                {/* ─ Section 2: Academic ─────────────────────────── */}
-                <div className="space-y-4">
-                  <SectionLabel>{isAr ? '02 — البرنامج الأكاديمي' : '02 — Academic Program'}</SectionLabel>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    
-                    <Field label={isAr ? 'الكلية / القسم' : 'Department'}>
-                      <div className="relative">
-                        <select 
-                          required 
-                          value={selectedDeptId}
-                          onChange={e => setSelectedDeptId(e.target.value)}
-                          className={selectClass}
-                          style={{ height: '54px' }}
-                        >
-                          <option value="">{isAr ? 'اختر القسم' : 'Select department'}</option>
-                          {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-                        </select>
-                        <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-[var(--text-secondary)] text-xs`}>
-                          ▼
+                          <Field label={isAr ? 'صورة الهوية الجامعية (اختياري)' : 'ID Photo (optional)'}>
+                            <div className="relative">
+                              <input 
+                                type="file" 
+                                accept="image/*"
+                                onChange={(e) => {
+                                  const file = e.target.files[0];
+                                  if (file) {
+                                    const reader = new FileReader();
+                                    reader.onloadend = () => {
+                                      setIdPhotoUrl(reader.result);
+                                      toast.success(isAr ? 'تم تحميل الصورة!' : 'Image loaded!');
+                                    };
+                                    reader.readAsDataURL(file);
+                                  }
+                                }}
+                                className="hidden" 
+                                id="idPhotoUpload"
+                              />
+                              <label 
+                                htmlFor="idPhotoUpload"
+                                className={`${inputClass} flex items-center justify-between px-5 cursor-pointer hover:border-[var(--accent)] m-0`}
+                                style={{ height: '54px' }}
+                              >
+                                <span className="text-white/70 text-xs font-semibold truncate max-w-[75%]">
+                                  {idPhotoUrl 
+                                    ? (isAr ? '✅ تم اختيار صورة' : '✅ Image Selected') 
+                                    : (isAr ? 'اختر ملف صورة...' : 'Choose image file...')}
+                                </span>
+                                <span className="bg-white/10 border border-white/20 hover:bg-white/20 text-[9px] font-black tracking-wider uppercase px-2.5 py-1.5 rounded-lg text-white transition-colors">
+                                  {isAr ? 'رفع ملف' : 'Browse'}
+                                </span>
+                              </label>
+                            </div>
+                          </Field>
                         </div>
                       </div>
-                    </Field>
+                    )}
 
-                    <Field label={isAr ? 'التخصص' : 'Major'}>
-                      <div className="relative">
-                        <select 
-                          required 
-                          disabled={!selectedDeptId} 
-                          value={selectedMajorId}
-                          onChange={e => setSelectedMajorId(e.target.value)}
-                          className={`${selectClass} disabled:opacity-30 disabled:cursor-not-allowed`}
-                          style={{ height: '54px' }}
-                        >
-                          <option value="">{isAr ? 'اختر التخصص' : 'Select major'}</option>
-                          {majors.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                        </select>
-                        <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-[var(--text-secondary)] text-xs`}>
-                          ▼
+                    {/* ─ STEP 2: Academic Info ─────────────────────────── */}
+                    {step === 2 && (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          
+                          <Field label={isAr ? 'الكلية / القسم' : 'Department'}>
+                            <div className="relative">
+                              <select 
+                                required 
+                                value={selectedDeptId}
+                                onChange={e => setSelectedDeptId(e.target.value)}
+                                className={selectClass}
+                                style={{ height: '54px' }}
+                              >
+                                <option value="">{isAr ? 'اختر القسم' : 'Select department'}</option>
+                                {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                              </select>
+                              <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
+                                ▼
+                              </div>
+                            </div>
+                          </Field>
+
+                          <Field label={isAr ? 'التخصص' : 'Major'}>
+                            <div className="relative">
+                              <select 
+                                required 
+                                disabled={!selectedDeptId} 
+                                value={selectedMajorId}
+                                onChange={e => setSelectedMajorId(e.target.value)}
+                                className={`${selectClass} disabled:opacity-30 disabled:cursor-not-allowed`}
+                                style={{ height: '54px' }}
+                              >
+                                <option value="">{isAr ? 'اختر التخصص' : 'Select major'}</option>
+                                {majors.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                              </select>
+                              <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
+                                ▼
+                              </div>
+                            </div>
+                          </Field>
+
+                          <Field label={isAr ? 'المستوى الدراسي' : 'Academic Level'}>
+                            <div className="relative">
+                              <select 
+                                required 
+                                value={selectedLevelId}
+                                onChange={e => setSelectedLevelId(e.target.value)}
+                                className={selectClass}
+                                style={{ height: '54px' }}
+                              >
+                                <option value="">{isAr ? 'اختر المستوى' : 'Select level'}</option>
+                                {levels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                              </select>
+                              <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
+                                ▼
+                              </div>
+                            </div>
+                          </Field>
+
+                          <Field label={isAr ? 'الشعبة / المجموعة' : 'Schedule Group'}>
+                            <div className="relative">
+                              <select 
+                                required 
+                                value={selectedGroupId}
+                                onChange={e => setSelectedGroupId(e.target.value)}
+                                className={selectClass}
+                                style={{ height: '54px' }}
+                              >
+                                <option value="">{isAr ? 'اختر الشعبة' : 'Select group'}</option>
+                                {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                              </select>
+                              <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
+                                ▼
+                              </div>
+                            </div>
+                          </Field>
                         </div>
                       </div>
-                    </Field>
+                    )}
 
-                    <Field label={isAr ? 'المستوى الدراسي' : 'Academic Level'}>
-                      <div className="relative">
-                        <select 
-                          required 
-                          value={selectedLevelId}
-                          onChange={e => setSelectedLevelId(e.target.value)}
-                          className={selectClass}
-                          style={{ height: '54px' }}
-                        >
-                          <option value="">{isAr ? 'اختر المستوى' : 'Select level'}</option>
-                          {levels.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                        </select>
-                        <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-[var(--text-secondary)] text-xs`}>
-                          ▼
+                    {/* ─ STEP 3: Security & OTP ──────────────────────────── */}
+                    {step === 3 && (
+                      <div className="space-y-6">
+                        {/* OTP Section */}
+                        <div className="p-6 rounded-2xl border border-white/10 bg-black/20 flex flex-col items-center justify-center text-center space-y-4 shadow-inner">
+                          <p className="text-[11px] font-bold text-white/70 uppercase tracking-widest">
+                            {isAr ? 'التحقق عبر واتساب' : 'WhatsApp Verification'}
+                          </p>
+                          <p className="text-sm text-white/90">
+                            {isAr ? `سيتم إرسال رمز التفعيل إلى رقمك: +967 ${phoneSuffix || 'XXXXXXXXX'}` : `OTP will be sent to +967 ${phoneSuffix || 'XXXXXXXXX'}`}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleSendOTP}
+                            disabled={timer > 0 || otpLoading}
+                            className="bg-[#25D366] hover:bg-[#128C7E] disabled:bg-white/10 disabled:text-white/40 text-white font-bold py-3 px-6 rounded-xl transition-all duration-300 flex items-center gap-2 shadow-[0_0_15px_rgba(37,211,102,0.3)] disabled:shadow-none"
+                          >
+                            {otpLoading ? (
+                              <span className="h-5 w-5 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                            ) : (
+                              <>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                                  <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.729.729 0 0 0-.529.247c-.182.198-.691.677-.691 1.654 0 .977.71 1.916.81 2.049.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232z"/>
+                                </svg>
+                                {timer > 0 ? (isAr ? `إعادة الإرسال بعد ${timer}ث` : `Resend in ${timer}s`) : (isAr ? 'إرسال رمز واتساب' : 'Send WhatsApp OTP')}
+                              </>
+                            )}
+                          </button>
+
+                          {otpSent && (
+                            <div className="w-full mt-4">
+                              <input
+                                type="text"
+                                maxLength="6"
+                                placeholder="• • • • • •"
+                                value={otpCode}
+                                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                                className="w-full bg-white/5 border border-white/20 text-center text-2xl font-black tracking-[0.5em] text-[var(--accent)] py-4 rounded-xl focus:border-[var(--accent)] focus:outline-none transition-colors shadow-[0_0_20px_rgba(var(--accent-rgb),0.1)] focus:shadow-[0_0_30px_rgba(var(--accent-rgb),0.3)]"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Captcha Section */}
+                        <div className="p-5 rounded-2xl border border-white/5 bg-white/2 flex flex-col sm:flex-row items-center justify-between gap-5 shadow-inner">
+                          <div className="text-center sm:text-left" style={{ textAlign: isAr ? 'right' : 'left' }}>
+                            <p className="text-[10px] font-black uppercase mb-1 text-white/50">
+                              {isAr ? 'أجب على السؤال الحسابي للتأكيد:' : 'Solve math challenge to confirm:'}
+                            </p>
+                            <p className="text-xl font-black tracking-wide text-[var(--accent)]">
+                              {captchaQuestion || '…'}
+                            </p>
+                          </div>
+                          <div className="flex gap-2.5 items-center w-full sm:w-auto shrink-0 justify-center">
+                            <input
+                              type="number"
+                              required
+                              placeholder="?"
+                              value={captchaAnswer}
+                              onChange={e => setCaptchaAnswer(e.target.value)}
+                              className="w-24 bg-white/5 border border-white/20 text-center font-black text-lg py-3 rounded-xl focus:border-[var(--accent)] focus:outline-none text-white"
+                            />
+                            <button 
+                              type="button" 
+                              onClick={fetchCaptcha}
+                              className="bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-xl flex items-center justify-center transition-colors"
+                              style={{ width: '48px', height: '48px' }}
+                              title={isAr ? 'تحديث السؤال' : 'Reload captcha'}
+                            >
+                              ↺
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </Field>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
 
-                    <Field label={isAr ? 'الشعبة / المجموعة' : 'Schedule Group'}>
-                      <div className="relative">
-                        <select 
-                          required 
-                          value={selectedGroupId}
-                          onChange={e => setSelectedGroupId(e.target.value)}
-                          className={selectClass}
-                          style={{ height: '54px' }}
-                        >
-                          <option value="">{isAr ? 'اختر الشعبة' : 'Select group'}</option>
-                          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                        </select>
-                        <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-[var(--text-secondary)] text-xs`}>
-                          ▼
-                        </div>
-                      </div>
-                    </Field>
-                  </div>
-                </div>
-
-                {/* ─ Section 3: CAPTCHA ──────────────────────────── */}
-                <div className="space-y-4">
-                  <SectionLabel>{isAr ? '03 — التحقق البشري' : '03 — Human Verification'}</SectionLabel>
-                  <div className="frosted-panel rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-5 border border-white/5 bg-white/2 shadow-inner">
-                    <div className="text-center sm:text-left" style={{ textAlign: isAr ? 'right' : 'left' }}>
-                      <p className="text-[10px] font-black uppercase mb-1 text-[var(--text-secondary)]">
-                        {isAr ? 'أجب على السؤال الحسابي:' : 'Solve this simple challenge:'}
-                      </p>
-                      <p className="text-xl font-black tracking-wide" style={{ color: 'var(--accent)' }}>
-                        {captchaQuestion || '…'}
-                      </p>
-                    </div>
-                    <div className="flex gap-2.5 items-center w-full sm:w-auto shrink-0 justify-center">
-                      <input
-                        type="number"
-                        required
-                        placeholder="?"
-                        value={captchaAnswer}
-                        onChange={e => setCaptchaAnswer(e.target.value)}
-                        className="cmd-input w-24 text-center font-black text-lg focus:border-[var(--accent)]"
-                        style={{ height: '48px' }}
-                      />
-                      <button 
-                        type="button" 
-                        onClick={fetchCaptcha}
-                        className="btn-ghost flex items-center justify-center text-sm"
-                        style={{ width: '48px', height: '48px', minHeight: '48px' }}
-                        title={isAr ? 'تحديث السؤال' : 'Reload captcha'}
-                      >
-                        ↺
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ─ Submit & Actions ────────────────────────────── */}
-                <div className="pt-4 space-y-4">
+              {/* Navigation Actions */}
+              <div className="pt-6 mt-4 border-t border-white/10 flex items-center justify-between">
+                {step > 1 ? (
                   <button
-                    type="submit"
+                    type="button"
+                    onClick={prevStep}
+                    className="px-6 py-3 rounded-xl border border-white/10 bg-white/5 text-white font-bold hover:bg-white/10 transition-colors text-sm"
+                  >
+                    {isAr ? 'السابق' : 'Back'}
+                  </button>
+                ) : (
+                  <div /> // Placeholder to maintain flex layout
+                )}
+
+                {step < 3 ? (
+                  <button
+                    type="button"
+                    onClick={nextStep}
+                    className="px-8 py-3 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)] text-white font-black shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_25px_var(--accent-glow)] transition-all text-sm flex items-center gap-2"
+                  >
+                    <span>{isAr ? 'التالي' : 'Next Step'}</span>
+                    <span>{isAr ? '←' : '→'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
                     disabled={loading}
-                    className="btn-neon w-full flex items-center justify-center gap-2 hover:shadow-[0_0_20px_var(--accent-glow)] transition-all duration-300"
-                    style={{ height: '54px', fontSize: '0.9rem', borderRadius: '12px' }}
+                    className="px-8 py-3 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)] text-white font-black shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_25px_var(--accent-glow)] transition-all text-sm flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     {loading ? (
-                      <span className="h-5 w-5 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                      <span className="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span className="font-extrabold">{isAr ? 'إنشاء الحساب والالتحاق' : 'Create Account & Sign In'}</span>
-                        <span className="text-sm">{isAr ? '←' : '→'}</span>
+                        <span>{isAr ? 'إنشاء الحساب' : 'Create Account'}</span>
+                        <span>🚀</span>
                       </>
                     )}
                   </button>
+                )}
+              </div>
 
-                  <p className="text-center text-xs text-[var(--text-secondary)]">
-                    {isAr ? 'لديك حساب بالفعل؟ ' : 'Already have an account? '}
-                    <button 
-                      type="button" 
-                      onClick={() => navigate('/login')}
-                      className="font-black underline underline-offset-4 hover:opacity-75 transition-opacity"
-                      style={{ color: 'var(--accent)' }}
-                    >
-                      {isAr ? 'تسجيل الدخول' : 'Sign in'}
-                    </button>
-                  </p>
-                </div>
+              {/* Login Link */}
+              <p className="text-center text-xs text-white/50 mt-6">
+                {isAr ? 'لديك حساب بالفعل؟ ' : 'Already have an account? '}
+                <button 
+                  type="button" 
+                  onClick={() => navigate('/login')}
+                  className="font-black underline underline-offset-4 hover:text-white transition-colors"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {isAr ? 'تسجيل الدخول' : 'Sign in'}
+                </button>
+              </p>
 
-              </form>
-            </motion.div>
+            </div>
 
             {/* Back to gateway button */}
-            <motion.div variants={item} className="text-center mt-6">
+            <div className="text-center mt-6">
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="text-[11px] font-black text-[var(--text-secondary)] hover:text-white transition-colors duration-200 inline-flex items-center gap-1.5 uppercase tracking-wider"
+                className="text-[11px] font-black text-white/50 hover:text-white transition-colors duration-200 inline-flex items-center gap-1.5 uppercase tracking-wider"
               >
                 <span>{isAr ? '←' : '→'}</span>
                 <span>{isAr ? 'العودة لاختيار الجامعة' : 'Back to gateway'}</span>
               </button>
-            </motion.div>
+            </div>
 
-          </motion.div>
+          </div>
         </div>
 
         {/* Cinematic Footer signature */}
