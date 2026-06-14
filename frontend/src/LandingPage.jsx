@@ -55,6 +55,25 @@ export default function LandingPage() {
     fetchTenants();
   }, [isAr]);
 
+  const getSubItems = (uni) => {
+    if (!uni) return [];
+    if (uni.slug === 'almanar-college' || (uni.colleges && uni.colleges.length === 1)) {
+      const college = uni.colleges[0];
+      const majors = [];
+      if (college.departments) {
+        college.departments.forEach(d => {
+          if (d.majors) {
+            d.majors.forEach(m => majors.push({ ...m, _type: 'major', _parentCollege: college }));
+          }
+        });
+      }
+      return majors.length > 0 ? majors : [{ ...college, _type: 'college' }];
+    } else if (uni.colleges && uni.colleges.length > 0) {
+      return uni.colleges.map(c => ({ ...c, _type: 'college' }));
+    }
+    return [];
+  };
+
   const handleUniClick = (uni) => {
     if (!uni) return;
     // Dynamically apply theme color
@@ -68,12 +87,23 @@ export default function LandingPage() {
       document.documentElement.style.setProperty('--accent-dim', 'rgba(59,130,246,0.1)');
     }
 
-    if (!uni.colleges || uni.colleges.length === 0) {
-      handleCollegeSelect(uni, null);
-    } else if (uni.colleges.length === 1) {
-      handleCollegeSelect(uni, uni.colleges[0]);
-    } else {
+    const subItems = getSubItems(uni);
+    if (subItems.length > 0) {
       setActiveUniId(activeUniId === uni.id ? null : uni.id);
+    } else {
+      handleCollegeSelect(uni, null);
+    }
+  };
+
+  const handleSubItemSelect = (uni, item) => {
+    if (item._type === 'major') {
+      localStorage.setItem('preselectedMajorId', item.id);
+      localStorage.setItem('preselectedMajorName', item.name);
+      handleCollegeSelect(uni, item._parentCollege);
+    } else {
+      localStorage.removeItem('preselectedMajorId');
+      localStorage.removeItem('preselectedMajorName');
+      handleCollegeSelect(uni, item);
     }
   };
 
@@ -240,9 +270,9 @@ export default function LandingPage() {
                   </h2>
                 </button>
 
-                {/* Sub-menu (Colleges) */}
+                {/* Sub-menu (Colleges or Majors) */}
                 <AnimatePresence>
-                  {activeUniId === uni.id && uni.colleges?.length > 1 && (
+                  {activeUniId === uni.id && getSubItems(uni).length > 0 && (
                     <motion.div
                       initial={{ opacity: 0, height: 0, y: -10 }}
                       animate={{ opacity: 1, height: 'auto', y: 0 }}
@@ -250,16 +280,16 @@ export default function LandingPage() {
                       transition={{ duration: 0.3 }}
                       className="flex flex-col gap-2 overflow-hidden"
                     >
-                      {uni.colleges.map((college, idx) => (
+                      {getSubItems(uni).map((item, idx) => (
                         <motion.button
-                          key={college.id}
+                          key={`${item._type}-${item.id}`}
                           initial={{ opacity: 0, x: -10 }}
                           animate={{ opacity: 1, x: 0 }}
                           transition={{ delay: idx * 0.05 }}
-                          onClick={() => handleCollegeSelect(uni, college)}
+                          onClick={() => handleSubItemSelect(uni, item)}
                           className="w-full text-left bg-black/40 border border-white/5 hover:border-[var(--accent)] hover:bg-[var(--accent-dim)] rounded-xl px-4 py-3 text-[13px] font-bold text-white/80 hover:text-white transition-all flex items-center justify-between group/item"
                         >
-                          <span className="truncate pr-4">{college.name}</span>
+                          <span className="truncate pr-4">{item.name}</span>
                           <span className="text-[var(--accent)] opacity-0 -translate-x-2 transition-all duration-300 group-hover/item:opacity-100 group-hover/item:translate-x-0">
                             {isAr ? '←' : '→'}
                           </span>
@@ -271,6 +301,32 @@ export default function LandingPage() {
 
               </motion.div>
             ))}
+          </motion.div>
+        )}
+
+        {/* Admin Portal Entry */}
+        {!loading && !error && universities.length > 0 && (
+          <motion.div
+             initial={{ opacity: 0, y: 20 }}
+             animate={{ opacity: 1, y: 0 }}
+             transition={{ duration: 0.6, delay: 0.5 }}
+             className="mt-16 text-center"
+          >
+             <button
+                onClick={() => {
+                  // Fallback to first uni if none selected
+                  if (!localStorage.getItem('selectedUniversitySlug')) {
+                    const firstUni = universities[0];
+                    localStorage.setItem('selectedUniversityId', firstUni.id);
+                    localStorage.setItem('selectedUniversitySlug', firstUni.slug || '');
+                    localStorage.setItem('selectedUniversityName', firstUni.name || '');
+                  }
+                  navigate('/login?tab=FACULTY');
+                }}
+                className="px-8 py-3 rounded-full bg-white/5 border border-white/10 hover:bg-[var(--accent-dim)] hover:border-[var(--accent)] transition-all font-bold text-sm tracking-wider text-[var(--text-secondary)] hover:text-white shadow-[0_0_15px_transparent] hover:shadow-[0_0_20px_var(--accent-glow)]"
+             >
+                {isAr ? 'دخول الإدارة / الحسابات' : 'Admin & Staff Portal'}
+             </button>
           </motion.div>
         )}
       </div>

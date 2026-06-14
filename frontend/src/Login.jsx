@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { API_URL } from './config';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'react-hot-toast';
@@ -44,7 +44,10 @@ export default function Login() {
   const selectedUniversityLogo = localStorage.getItem('selectedUniversityLogo');
   const selectedUniversitySlug = localStorage.getItem('selectedUniversitySlug') || 'almanar-college';
 
-  const [activeTab, setActiveTab] = useState('STUDENT'); // 'STUDENT' or 'FACULTY'
+  const location = useLocation();
+  const queryParams = new URLSearchParams(location.search);
+  const initialTab = queryParams.get('tab') === 'FACULTY' ? 'FACULTY' : 'STUDENT';
+  const [activeTab, setActiveTab] = useState(initialTab); // 'STUDENT' or 'FACULTY'
   const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
 
   const handleTabChange = (tab) => {

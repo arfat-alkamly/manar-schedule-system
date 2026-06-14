@@ -56,7 +56,7 @@ export default function Register() {
   const [idPhotoUrl, setIdPhotoUrl] = useState('');
 
   const [selectedDeptId, setSelectedDeptId] = useState('');
-  const [selectedMajorId, setSelectedMajorId] = useState('');
+  const [selectedMajorId, setSelectedMajorId] = useState(localStorage.getItem('preselectedMajorId') || '');
   const [selectedLevelId, setSelectedLevelId] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState('');
 
