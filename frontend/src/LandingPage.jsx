@@ -199,7 +199,37 @@ export default function LandingPage() {
                   
                   <div className="relative z-10 w-24 h-24 mb-4 flex items-center justify-center transition-transform duration-500 group-hover:scale-110">
                     {uni.logoUrl ? (
-                      <img src={uni.logoUrl} alt={uni.name} className="max-w-full max-h-full object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]" />
+                      <motion.div 
+                        className="relative w-full h-full rounded-[2rem] overflow-hidden bg-gradient-to-br from-white/10 to-black/40 backdrop-blur-xl border border-white/20 shadow-[0_8px_32px_rgba(0,0,0,0.6)] p-1.5 flex items-center justify-center"
+                        whileHover={{ 
+                          scale: 1.05, 
+                          boxShadow: "0 10px 40px var(--accent-glow), inset 0 0 20px var(--accent-dim)",
+                          borderColor: "var(--accent)"
+                        }}
+                        transition={{ duration: 0.6, type: "spring", stiffness: 100 }}
+                      >
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,var(--accent-dim)_0%,transparent_70%)] opacity-60 mix-blend-screen" />
+                        <div className="relative w-full h-full rounded-[1.5rem] overflow-hidden bg-black/50 border border-white/5 shadow-inner flex items-center justify-center">
+                          <motion.img 
+                            src={uni.logoUrl} 
+                            alt={uni.name} 
+                            className="max-w-[85%] max-h-[85%] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)] z-10" 
+                            whileHover={{ scale: 1.1 }}
+                            transition={{ duration: 0.4 }}
+                          />
+                          <motion.div
+                            className="absolute inset-0 pointer-events-none bg-gradient-to-r from-transparent via-white/40 to-transparent -skew-x-12 z-20"
+                            initial={{ left: '-150%' }}
+                            animate={{ left: '150%' }}
+                            transition={{
+                              duration: 2.5,
+                              ease: "easeInOut",
+                              repeat: Infinity,
+                              repeatDelay: 5
+                            }}
+                          />
+                        </div>
+                      </motion.div>
                     ) : (
                       <Logo size="lg" />
                     )}
