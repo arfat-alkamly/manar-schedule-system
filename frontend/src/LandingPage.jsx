@@ -99,7 +99,7 @@ export default function LandingPage() {
     if (item._type === 'major') {
       localStorage.setItem('preselectedMajorId', item.id);
       localStorage.setItem('preselectedMajorName', item.name);
-      handleCollegeSelect(uni, item._parentCollege);
+      handleCollegeSelect(uni, item._parentCollege, '/register');
     } else {
       localStorage.removeItem('preselectedMajorId');
       localStorage.removeItem('preselectedMajorName');
@@ -107,7 +107,7 @@ export default function LandingPage() {
     }
   };
 
-  const handleCollegeSelect = (uni, college) => {
+  const handleCollegeSelect = (uni, college, destination = '/login') => {
     if (!uni) return;
     localStorage.setItem('selectedUniversityId', uni.id);
     localStorage.setItem('selectedUniversityName', uni.name || '');
@@ -128,7 +128,7 @@ export default function LandingPage() {
       localStorage.setItem('selectedCollegeName', uni.name || '');
     }
     
-    navigate('/login');
+    navigate(destination);
   };
 
   return (
