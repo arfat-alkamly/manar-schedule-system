@@ -103,10 +103,10 @@ function SmartGreetingHeader({ profile, groupName, isAr }) {
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${bgAccent} border border-white/8 backdrop-blur-xl p-4 flex items-center justify-between gap-4`}
+      className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${bgAccent} border border-white/10 backdrop-blur-3xl p-6 flex items-center justify-between gap-4 shadow-2xl`}
     >
       {/* Ambient glow */}
-      <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-white/3 blur-2xl pointer-events-none" />
+      <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-white/5 blur-2xl pointer-events-none" />
 
       <div className="flex items-center gap-3 min-w-0">
         {/* Mini avatar */}
@@ -168,10 +168,10 @@ function DailyProgress({ schedules, getActiveDay: gad, getActiveStartTime: gast,
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.35, delay: 0.1 }}
-      className={`rounded-2xl border p-4 ${
+      className={`rounded-3xl border p-6 backdrop-blur-xl ${
         allDone
-          ? 'border-[var(--accent-glow)] bg-[var(--accent-dim)] shadow-[0_0_20px_var(--accent-glow)]'
-          : 'border-white/8 bg-white/3'
+          ? 'border-[var(--accent-glow)] bg-[var(--accent-dim)] shadow-[0_0_30px_var(--accent-glow)]'
+          : 'border-white/10 bg-white/5 shadow-2xl'
       }`}
     >
       <div className="flex justify-between items-center mb-2.5">
@@ -616,7 +616,7 @@ export default function StudentDashboard() {
                 }
               }}
               style={sandboxMode ? { cursor: 'pointer' } : {}}
-              className="relative overflow-hidden rounded-2xl border border-red-500/30 bg-red-950/20 backdrop-blur-md p-5 shadow-[0_0_24px_rgba(239,68,68,0.18)] space-y-4"
+              className="relative overflow-hidden rounded-3xl border border-red-500/30 bg-red-950/20 backdrop-blur-2xl p-6 shadow-[0_0_30px_rgba(239,68,68,0.2)] space-y-4"
             >
               <div className="self-start flex items-center gap-1.5 bg-red-500/10 border border-red-500/25 px-2.5 py-0.5 rounded-full text-[9px] font-bold text-red-400 uppercase tracking-wide w-fit">
                 <span className="relative flex h-1.5 w-1.5">

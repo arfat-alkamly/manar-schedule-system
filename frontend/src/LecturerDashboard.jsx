@@ -176,7 +176,7 @@ export default function LecturerDashboard() {
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[var(--accent-dim)] to-transparent border border-white/8 backdrop-blur-xl p-5"
+        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[var(--accent-dim)] to-transparent border border-white/10 backdrop-blur-3xl p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -244,8 +244,8 @@ export default function LecturerDashboard() {
                   initial={{ opacity: 0, y: 15 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.05 }}
-                  className={`frosted-panel p-5 rounded-2xl space-y-4 relative overflow-hidden ${
-                    modified ? 'border-[var(--accent-glow)]' : 'border-white/8'
+                  className={`frosted-panel p-6 rounded-3xl space-y-4 relative overflow-hidden backdrop-blur-2xl shadow-xl ${
+                    modified ? 'border-[var(--accent-glow)]' : 'border-white/10 bg-white/5'
                   }`}
                 >
                   {modified && (

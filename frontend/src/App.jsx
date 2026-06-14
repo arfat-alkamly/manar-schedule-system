@@ -417,8 +417,12 @@ function AppLayout() {
     const isAr = i18n.language === 'ar';
 
     return (
-      <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-[#000] text-[var(--text-primary)] flex flex-col items-center">
-        <div className="w-full max-w-md min-h-screen flex flex-col relative pb-24" style={{ paddingTop: '60px', borderLeft: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)' }}>
+      <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-[#030303] text-[var(--text-primary)] flex flex-col items-center relative overflow-hidden">
+        {/* Ambient background orbs */}
+        <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20 bg-cyan-500/20 animate-pulse" />
+        <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10 bg-purple-500/20 animate-pulse" style={{ animationDelay: '2s' }} />
+
+        <div className="w-full max-w-md min-h-screen flex flex-col relative pb-24 z-10" style={{ paddingTop: '60px', borderLeft: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)' }}>
           
           {/* Lecturer top header */}
           <header
@@ -523,8 +527,12 @@ function AppLayout() {
     const accentStyle = (active) => active ? { color: 'var(--accent)' } : {};
 
     return (
-      <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-[#000] text-[var(--text-primary)] flex flex-col items-center">
-        <div className="w-full max-w-md min-h-screen flex flex-col relative pb-24" style={{ paddingTop: '60px', borderLeft: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)' }}>
+      <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-[#030303] text-[var(--text-primary)] flex flex-col items-center relative overflow-hidden">
+        {/* Ambient background orbs */}
+        <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20 bg-cyan-500/20 animate-pulse" />
+        <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10 bg-purple-500/20 animate-pulse" style={{ animationDelay: '2s' }} />
+
+        <div className="w-full max-w-md min-h-screen flex flex-col relative pb-24 z-10" style={{ paddingTop: '60px', borderLeft: '1px solid var(--border-color)', borderRight: '1px solid var(--border-color)' }}>
           
           {/* Student top header */}
           <header

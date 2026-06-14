@@ -137,19 +137,26 @@ export default function Register() {
     return () => clearInterval(interval);
   }, [timer]);
 
-  const handleSendOTP = () => {
+  const handleSendOTP = async () => {
     if (phoneSuffix.length < 9) {
       toast.error(isAr ? 'الرجاء إدخال رقم هاتف صحيح' : 'Please enter a valid phone number');
       return;
     }
     setOtpLoading(true);
-    // Simulate API Call for 1.5s
-    setTimeout(() => {
+    try {
+      const formattedPhone = `+967${phoneSuffix}`;
+      const res = await axios.post(`${API_URL}/api/auth/send-otp`, { phone: formattedPhone });
+      if (res.data?.success) {
+        setOtpSent(true);
+        setTimer(60);
+        toast.success(isAr ? 'تم إرسال رمز التحقق عبر واتساب!' : 'WhatsApp OTP sent successfully!');
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || (isAr ? 'فشل في إرسال الرمز' : 'Failed to send OTP');
+      toast.error(msg);
+    } finally {
       setOtpLoading(false);
-      setOtpSent(true);
-      setTimer(60);
-      toast.success(isAr ? 'تم إرسال رمز التحقق عبر واتساب!' : 'WhatsApp OTP sent successfully!');
-    }, 1500);
+    }
   };
 
   const nextStep = () => {
@@ -201,6 +208,7 @@ export default function Register() {
         collegeId: selectedCollegeId,
         captchaAnswer,
         captchaChallengeId,
+        otpCode,
       });
       if (res.data?.success) {
         const { token, user } = res.data;

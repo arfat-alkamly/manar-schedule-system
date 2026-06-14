@@ -19,7 +19,36 @@ const cron = require('node-cron');
 const { verifyToken } = require('./middleware/auth');
 const webpush = require('web-push');
 
+// WhatsApp Client Integration
+const { Client, LocalAuth } = require('whatsapp-web.js');
+const qrcode = require('qrcode-terminal');
+
 const app = express();
+
+let isWhatsAppReady = false;
+const waClient = new Client({
+  authStrategy: new LocalAuth(),
+  puppeteer: { args: ['--no-sandbox', '--disable-setuid-sandbox'] }
+});
+
+waClient.on('qr', (qr) => {
+  console.log('[WhatsApp] 📱 Scan this QR code with your WhatsApp app to authenticate:');
+  qrcode.generate(qr, { small: true });
+});
+
+waClient.on('ready', () => {
+  console.log('[WhatsApp] ✅ Client is READY! Authentication successful.');
+  isWhatsAppReady = true;
+});
+
+waClient.on('disconnected', (reason) => {
+  console.log('[WhatsApp] ❌ Client was disconnected:', reason);
+  isWhatsAppReady = false;
+});
+
+waClient.initialize().catch(err => {
+  console.error('[WhatsApp] ❌ Initialization failed:', err);
+});
 
 app.use(helmet());
 
@@ -631,8 +660,45 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// In-memory CAPTCHA challenge store
+// In-memory CAPTCHA and OTP challenge stores
 const captchaStore = new Map();
+const otpStore = new Map();
+
+// WhatsApp OTP Endpoint
+app.post('/api/auth/send-otp', async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) {
+      return res.status(400).json({ success: false, error: 'Phone number is required' });
+    }
+
+    if (!isWhatsAppReady) {
+      return res.status(503).json({ success: false, error: 'WhatsApp service is temporarily unavailable. Please try again later.' });
+    }
+
+    // Format phone number to international WhatsApp format
+    let formattedPhone = phone.replace(/\D/g, '');
+    if (!formattedPhone.startsWith('967')) {
+      formattedPhone = '967' + formattedPhone.replace(/^0+/, '');
+    }
+    const chatId = `${formattedPhone}@c.us`;
+
+    // Generate random 6-digit OTP
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Store the OTP
+    otpStore.set(phone, { code: otpCode, expires: Date.now() + 5 * 60 * 1000 });
+
+    // Send WhatsApp message
+    const message = `*كلية المنار الجامعية*\n\nرمز التحقق الخاص بك هو: *${otpCode}*\n\nالرجاء عدم مشاركة هذا الرمز مع أي شخص.\n\n_Al-Manar University College_`;
+    await waClient.sendMessage(chatId, message);
+
+    res.status(200).json({ success: true, message: 'OTP sent successfully via WhatsApp' });
+  } catch (err) {
+    console.error('[WhatsApp] Failed to send OTP:', err);
+    res.status(500).json({ success: false, error: 'Failed to send WhatsApp message' });
+  }
+});
 
 // CAPTCHA Generator Endpoint
 app.get('/api/auth/captcha', (req, res) => {
@@ -656,12 +722,19 @@ app.post('/api/auth/register', async (req, res) => {
   try {
     const {
       fullName, email, password, phone, idNumber, idPhotoUrl,
-      majorId, levelId, groupId, collegeId, captchaAnswer, captchaChallengeId
+      majorId, levelId, groupId, collegeId, captchaAnswer, captchaChallengeId, otpCode
     } = req.body;
 
-    if (!fullName || !email || !password || !phone || !idNumber || !majorId || !levelId || !groupId || !collegeId) {
+    if (!fullName || !email || !password || !phone || !idNumber || !majorId || !levelId || !groupId || !collegeId || !otpCode) {
       return res.status(400).json({ success: false, error: 'All fields except ID Photo URL are required' });
     }
+
+    // OTP validation
+    const otpData = otpStore.get(phone);
+    if (!otpData || otpData.expires < Date.now() || otpData.code !== otpCode) {
+      return res.status(400).json({ success: false, error: 'Invalid or expired OTP code. Please request a new one.' });
+    }
+    otpStore.delete(phone);
 
     // CAPTCHA validation
     const captcha = captchaStore.get(captchaChallengeId);

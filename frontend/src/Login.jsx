@@ -19,14 +19,24 @@ const item = {
   show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] } },
 };
 
+const Field = ({ label, children }) => (
+  <div className="space-y-2">
+    <label className="block text-[10px] font-black tracking-wider uppercase text-white/50">
+      {label}
+    </label>
+    {children}
+  </div>
+);
+
 export default function Login() {
   const { i18n } = useTranslation();
   const isAr = i18n.language === 'ar';
+  const navigate = useNavigate();
+
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const navigate = useNavigate();
 
   const selectedCollegeId = localStorage.getItem('selectedCollegeId');
   const selectedCollegeName = localStorage.getItem('selectedCollegeName');
@@ -82,14 +92,16 @@ export default function Login() {
     }
   };
 
+  const inputClass = 'w-full px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] transition-all duration-200 text-sm backdrop-blur-md';
+
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
       className="min-h-screen bg-[#030303] text-[var(--text-primary)] flex flex-col md:grid md:grid-cols-12 relative overflow-hidden font-urbanist"
     >
-      {/* Background Ambient Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20" style={{ backgroundColor: 'var(--accent)' }} />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10" style={{ backgroundColor: 'var(--accent)' }} />
+      {/* Background Ambient Orbs (Tailwind Animations) */}
+      <div className="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-20 bg-cyan-500/20 animate-pulse" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] rounded-full blur-[120px] mix-blend-screen pointer-events-none opacity-10 bg-purple-500/20 animate-pulse" style={{ animationDelay: '2s' }} />
 
       {/* ── LEFT SHOWCASE PANEL (Desktop only) ─────────────────────────── */}
       <div className="hidden md:flex md:col-span-5 lg:col-span-5 bg-black/40 border-r border-white/5 relative flex-col justify-between p-12 overflow-hidden select-none" style={{ borderRightColor: isAr ? 'transparent' : 'rgba(255,255,255,0.05)', borderLeftColor: isAr ? 'rgba(255,255,255,0.05)' : 'transparent', borderLeftWidth: isAr ? '1px' : '0px', borderRightWidth: isAr ? '0px' : '1px' }}>
@@ -218,13 +230,13 @@ export default function Login() {
             {/* Form Glassmorphism Wrapper */}
             <motion.div 
               variants={item}
-              className="frosted-panel rounded-3xl p-8 border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-3xl relative overflow-hidden"
+              className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-3xl p-8 shadow-2xl relative overflow-hidden"
             >
               {/* Top ambient color strip in the card header */}
               <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)] opacity-40" />
 
               {/* Title Section */}
-              <div className="text-center mb-8">
+              <div className="text-center mb-8 mt-2">
                 <p className="text-[10px] font-black tracking-[0.25em] uppercase mb-2" style={{ color: 'var(--accent)' }}>
                   {activeTab === 'STUDENT' ? (isAr ? 'بوابة الطلاب' : 'STUDENT PORTAL') : (isAr ? 'الكادر التعليمي والموظفين' : 'FACULTY & STAFF')}
                 </p>
@@ -234,14 +246,14 @@ export default function Login() {
               </div>
 
               {/* Tab Selector Buttons */}
-              <div className="flex p-1 rounded-xl bg-white/5 border border-white/10 mb-8 max-w-sm mx-auto shadow-inner">
+              <div className="flex p-1 rounded-xl bg-white/5 border border-white/10 mb-8 max-w-sm mx-auto shadow-inner relative z-10 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => handleTabChange('STUDENT')}
-                  className={`flex-1 py-2 rounded-lg text-[10px] font-black tracking-wider uppercase transition-all duration-300 ${
+                  className={`flex-1 py-2.5 rounded-lg text-[10px] font-black tracking-wider uppercase transition-all duration-300 relative z-10 ${
                     activeTab === 'STUDENT'
-                      ? 'bg-white text-black shadow-md font-extrabold'
-                      : 'text-[var(--text-secondary)] hover:text-white'
+                      ? 'text-white shadow-md font-extrabold bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)]'
+                      : 'text-white/50 hover:text-white'
                   }`}
                 >
                   {isAr ? 'بوابة الطلاب' : 'Student'}
@@ -249,10 +261,10 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => handleTabChange('FACULTY')}
-                  className={`flex-1 py-2 rounded-lg text-[10px] font-black tracking-wider uppercase transition-all duration-300 ${
+                  className={`flex-1 py-2.5 rounded-lg text-[10px] font-black tracking-wider uppercase transition-all duration-300 relative z-10 ${
                     activeTab === 'FACULTY'
-                      ? 'bg-white text-black shadow-md font-extrabold'
-                      : 'text-[var(--text-secondary)] hover:text-white'
+                      ? 'text-white shadow-md font-extrabold bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)]'
+                      : 'text-white/50 hover:text-white'
                   }`}
                 >
                   {isAr ? 'أعضاء هيئة التدريس' : 'Faculty'}
@@ -269,12 +281,7 @@ export default function Login() {
                     className="mb-6 overflow-hidden"
                   >
                     <div
-                      className="px-5 py-3 rounded-xl border text-xs font-bold flex items-center gap-2"
-                      style={{
-                        background: 'rgba(239,68,68,0.08)',
-                        borderColor: 'rgba(239,68,68,0.2)',
-                        color: '#fca5a5',
-                      }}
+                      className="px-5 py-3 rounded-xl border text-xs font-bold flex items-center gap-2 bg-red-500/10 border-red-500/20 text-red-400"
                     >
                       <span>⚠️</span>
                       <span>{error}</span>
@@ -287,63 +294,49 @@ export default function Login() {
               <form onSubmit={handleLogin} className="space-y-5">
                 
                 {/* Identifier Input */}
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-black tracking-wider uppercase text-[var(--text-secondary)]">
-                    {activeTab === 'STUDENT'
+                <Field label={activeTab === 'STUDENT'
                       ? (isAr ? 'الاسم · البريد الإلكتروني · الرقم الجامعي' : 'Name / Email / Student ID')
-                      : (isAr ? 'البريد الإلكتروني · اسم المستخدم' : 'Email / Username')}
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      required
-                      autoComplete="username"
-                      value={identifier}
-                      onChange={e => setIdentifier(e.target.value)}
-                      placeholder={activeTab === 'STUDENT'
-                        ? (isAr ? 'مثال: 2026-0001' : 'e.g. 2026-0001')
-                        : (isAr ? 'اسم المستخدم أو البريد الالكتروني' : 'Username or email')}
-                      className="cmd-input w-full px-5 focus:border-[var(--accent)]"
-                      style={{ height: '54px', fontSize: '0.95rem' }}
-                    />
-                  </div>
-                </div>
+                      : (isAr ? 'البريد الإلكتروني · اسم المستخدم' : 'Email / Username')}>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={e => setIdentifier(e.target.value)}
+                    placeholder={activeTab === 'STUDENT'
+                      ? (isAr ? 'مثال: 2026-0001' : 'e.g. 2026-0001')
+                      : (isAr ? 'اسم المستخدم أو البريد الالكتروني' : 'Username or email')}
+                    className={inputClass}
+                  />
+                </Field>
 
                 {/* Password Input */}
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center">
-                    <label className="block text-[10px] font-black tracking-wider uppercase text-[var(--text-secondary)]">
-                      {isAr ? 'كلمة المرور' : 'Password'}
-                    </label>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      placeholder="••••••••••••"
-                      className="cmd-input w-full px-5 font-mono focus:border-[var(--accent)]"
-                      style={{ height: '54px', fontSize: '1rem', letterSpacing: password ? '0.15em' : '0em' }}
-                    />
-                  </div>
-                </div>
+                <Field label={isAr ? 'كلمة المرور' : 'Password'}>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className={`${inputClass} font-mono`}
+                    style={{ letterSpacing: password ? '0.15em' : '0em' }}
+                  />
+                </Field>
 
                 {/* Submit Action Button */}
-                <div className="pt-2">
+                <div className="pt-4">
                   <button
                     type="submit"
                     disabled={loading}
-                    className="btn-neon w-full flex items-center justify-center gap-2 hover:shadow-[0_0_20px_var(--accent-glow)] transition-all duration-300"
-                    style={{ height: '54px', fontSize: '0.9rem', borderRadius: '12px' }}
+                    className="w-full flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)] text-white font-black shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:shadow-[0_0_25px_var(--accent-glow)] transition-all text-sm disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     {loading ? (
-                      <span className="h-5 w-5 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                      <span className="h-5 w-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span className="font-extrabold">{isAr ? 'دخول' : 'Sign In'}</span>
-                        <span className="text-sm">{isAr ? '←' : '→'}</span>
+                        <span>{isAr ? 'تسجيل الدخول' : 'Sign In'}</span>
+                        <span>{isAr ? '←' : '→'}</span>
                       </>
                     )}
                   </button>
@@ -351,21 +344,21 @@ export default function Login() {
               </form>
 
               {/* Bottom links inside card */}
-              <div className="mt-8 pt-6 border-t border-white/5 text-center">
+              <div className="mt-8 pt-6 border-t border-white/10 text-center">
                 {activeTab === 'STUDENT' ? (
-                  <p className="text-xs text-[var(--text-secondary)]">
+                  <p className="text-xs text-white/50">
                     {isAr ? 'لا تملك حساباً؟ ' : "Don't have an account? "}
                     <button
                       type="button"
                       onClick={() => navigate('/register')}
-                      className="font-black underline underline-offset-4 hover:opacity-75 transition-opacity"
+                      className="font-black underline underline-offset-4 hover:text-white transition-colors"
                       style={{ color: 'var(--accent)' }}
                     >
                       {isAr ? 'سجّل حساباً جديداً' : 'Register now'}
                     </button>
                   </p>
                 ) : (
-                  <p className="text-[11px] italic text-[var(--text-secondary)] leading-relaxed">
+                  <p className="text-[11px] italic text-white/40 leading-relaxed">
                     {isAr ? '💡 حسابات الكادر يتم تهيئتها وإدارتها عبر شؤون الطلاب.' : '💡 Faculty profiles are managed by the academic administration.'}
                   </p>
                 )}
@@ -378,7 +371,7 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="text-[11px] font-black text-[var(--text-secondary)] hover:text-white transition-colors duration-200 inline-flex items-center gap-1.5 uppercase tracking-wider"
+                className="text-[11px] font-black text-white/50 hover:text-white transition-colors duration-200 inline-flex items-center gap-1.5 uppercase tracking-wider"
               >
                 <span>{isAr ? '←' : '→'}</span>
                 <span>{isAr ? 'العودة لاختيار الجامعة' : 'Back to gateway'}</span>
