@@ -46,17 +46,23 @@ model Major {
   departmentId Int
   department   Department @relation(fields: [departmentId], references: [id])
   students     Student[]
+  groups       Group[]
 }
 
 model Level {
   id       Int       @id @default(autoincrement())
   name     String
   students Student[]
+  groups   Group[]
 }
 
 model Group {
   id               Int               @id @default(autoincrement())
   name             String
+  majorId          Int?
+  major            Major?            @relation(fields: [majorId], references: [id])
+  levelId          Int?
+  level            Level?            @relation(fields: [levelId], references: [id])
   students         Student[]
   schedules        Schedule[]
   notificationLogs NotificationLog[]
@@ -69,20 +75,20 @@ model Student {
   id               Int                @id @default(autoincrement())
   name             String
   email            String             @unique
-  password         String
   idNumber         String             @unique
   idPhotoUrl       String?
   phone            String             @unique
-  isEmailVerified  Boolean            @default(false)
+  isEmailVerified  Boolean            @default(true)
   isPhoneVerified  Boolean            @default(false)
+  isRepresentative Boolean            @default(false)
   collegeId        Int
   college          College            @relation(fields: [collegeId], references: [id])
   majorId          Int
   major            Major              @relation(fields: [majorId], references: [id])
   levelId          Int
   level            Level              @relation(fields: [levelId], references: [id])
-  groupId            Int
-  group              Group              @relation(fields: [groupId], references: [id])
+  groupId          Int?
+  group            Group?             @relation(fields: [groupId], references: [id])
   notificationLogs   NotificationLog[]
   verificationCodes  VerificationCode[]
   pushSubscriptions  PushSubscription[]

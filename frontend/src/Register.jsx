@@ -9,6 +9,7 @@ import ThemeSwitcher from './ThemeSwitcher';
 import Logo from './Logo';
 import DevSignature from './DevSignature';
 import { staticData, staticLevels } from './staticData';
+import { useGoogleLogin } from '@react-oauth/google';
 
 /* ── Animation variants ───────────────────────────────────────── */
 const wizardVariants = {
@@ -58,13 +59,11 @@ export default function Register() {
   const [selectedDeptId, setSelectedDeptId] = useState('');
   const [selectedMajorId, setSelectedMajorId] = useState(localStorage.getItem('preselectedMajorId') || '');
   const [selectedLevelId, setSelectedLevelId] = useState('');
-  const [selectedGroupId, setSelectedGroupId] = useState('');
 
   // Google Login Auth State
   const [googleIdToken, setGoogleIdToken] = useState(location.state?.googleIdToken || '');
   const [googleEmail, setGoogleEmail] = useState(location.state?.googleEmail || '');
   const [isGoogleLinked, setIsGoogleLinked] = useState(!!location.state?.googleIdToken);
-  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
   const [usePasswordAuth, setUsePasswordAuth] = useState(false);
 
   // Captcha & OTP State
@@ -145,16 +144,30 @@ export default function Register() {
     }
   };
 
-  const handleGoogleSelect = (mockEmail, mockName) => {
-    setGoogleEmail(mockEmail);
-    setEmail(mockEmail);
-    if (!fullName) setFullName(mockName);
-    const mockToken = `mock_token_for_${mockEmail}_${encodeURIComponent(mockName)}`;
-    setGoogleIdToken(mockToken);
-    setIsGoogleLinked(true);
-    setIsGoogleModalOpen(false);
-    toast.success(isAr ? `تم ربط الحساب: ${mockEmail}` : `Linked Google Account: ${mockEmail}`);
-  };
+  const handleGoogleLogin = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      try {
+        const res = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+        });
+        const userInfo = res.data;
+        const mockEmail = userInfo.email;
+        const mockName = userInfo.name || userInfo.given_name || mockEmail.split('@')[0];
+        
+        setGoogleEmail(mockEmail);
+        setEmail(mockEmail);
+        if (!fullName) setFullName(mockName);
+        setGoogleIdToken(tokenResponse.access_token);
+        setIsGoogleLinked(true);
+        toast.success(isAr ? `تم ربط الحساب: ${mockEmail}` : `Linked Google Account: ${mockEmail}`);
+      } catch (err) {
+        toast.error(isAr ? 'فشل جلب بيانات Google' : 'Failed to fetch Google profile');
+      }
+    },
+    onError: () => {
+      toast.error(isAr ? 'فشل الاتصال بخدمة Google' : 'Google connection failed');
+    }
+  });
 
   const nextStep = () => {
     if (step === 1) {
@@ -164,7 +177,7 @@ export default function Register() {
       }
     }
     if (step === 2) {
-      if (!selectedDeptId || !selectedMajorId || !selectedLevelId || !selectedGroupId) {
+      if (!selectedDeptId || !selectedMajorId || !selectedLevelId) {
         toast.error(isAr ? 'يرجى إكمال البيانات الأكاديمية' : 'Please complete academic details');
         return;
       }
@@ -209,7 +222,6 @@ export default function Register() {
         idPhotoUrl: idPhotoUrl || undefined,
         majorId: majorsList.find(m => m.id === parseInt(selectedMajorId))?.name || selectedMajorId,
         levelId: levelsList.find(l => l.id === parseInt(selectedLevelId))?.name || selectedLevelId,
-        groupId: groupsList.find(g => g.id === parseInt(selectedGroupId))?.name || selectedGroupId,
         collegeId: activeCollege?.name || selectedCollegeId,
         googleIdToken: isGoogleLinked ? googleIdToken : undefined,
         captchaAnswer: usePasswordAuth ? captchaAnswer : undefined,
@@ -229,7 +241,7 @@ export default function Register() {
           idPhotoUrl: idPhotoUrl || '',
           department: departmentsList.find(d => d.id === parseInt(selectedDeptId))?.name || '',
           level: levelsList.find(l => l.id === parseInt(selectedLevelId))?.name || '',
-          groupId: user.groupId,
+          groupId: null,
         }));
         toast.success(isAr ? 'تم إنشاء الحساب بنجاح!' : 'Account created successfully!');
         navigate('/student/home');
@@ -561,24 +573,6 @@ export default function Register() {
                               </div>
                             </div>
                           </Field>
-
-                          <Field label={isAr ? 'الشعبة / المجموعة' : 'Schedule Group'}>
-                            <div className="relative">
-                              <select 
-                                required 
-                                value={selectedGroupId}
-                                onChange={e => setSelectedGroupId(e.target.value)}
-                                className={selectClass}
-                                style={{ height: '54px' }}
-                              >
-                                <option value="">{isAr ? 'اختر الشعبة' : 'Select group'}</option>
-                                {groupsList.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                              </select>
-                              <div className={`absolute inset-y-0 ${isAr ? 'left-4' : 'right-4'} flex items-center pointer-events-none text-white/50 text-xs`}>
-                                ▼
-                              </div>
-                            </div>
-                          </Field>
                         </div>
                       </div>
                     )}
@@ -613,7 +607,7 @@ export default function Register() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => setIsGoogleModalOpen(true)}
+                                  onClick={() => handleGoogleLogin()}
                                   className="w-full max-w-xs py-3 rounded-xl bg-white text-black font-black text-xs hover:bg-gray-100 transition-all shadow-[0_4px_15px_rgba(255,255,255,0.15)] flex items-center justify-center gap-2.5"
                                 >
                                   {/* Custom Google G-Logo */}
@@ -827,91 +821,6 @@ export default function Register() {
           <DevSignature centered={true} />
         </footer>
       </div>
-
-      {/* ── Premium Google Account Chooser Modal (Sandbox simulated for WebView/Mobile/Dev origin) ────────────────────────── */}
-      <AnimatePresence>
-        {isGoogleModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm frosted-panel border border-white/10 rounded-2xl bg-[#0c0c0c] p-6 space-y-6"
-            >
-              <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">🌐</span>
-                  <span className="text-xs font-black uppercase tracking-wider text-white">Google Sign-In</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsGoogleModalOpen(false)}
-                  className="text-white/40 hover:text-white font-bold text-xs"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <p className="text-[10px] text-white/50 font-bold uppercase tracking-wider">
-                  {isAr ? 'اختر حساباً للمتابعة إلى Manar Schedule:' : 'Choose an account to continue to Manar Schedule:'}
-                </p>
-
-                <div className="space-y-2.5">
-                  {[
-                    { email: `${selectedUniversitySlug}.student@gmail.com`, name: isAr ? 'حساب الطالب التجريبي' : 'Demo Student Account' },
-                    { email: 'm.gh.alaosimi@gmail.com', name: 'Manar Al-Osimi' }
-                  ].map((acc, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleGoogleSelect(acc.email, acc.name)}
-                      className="w-full text-right p-3 rounded-xl bg-white/5 border border-white/5 hover:border-blue-500/40 hover:bg-blue-500/5 transition-all flex items-center gap-3 group"
-                    >
-                      <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center font-bold text-xs text-white group-hover:bg-blue-500 group-hover:text-black transition-colors">
-                        {acc.name.charAt(0)}
-                      </div>
-                      <div className="flex flex-col text-right">
-                        <span className="text-xs font-bold text-white group-hover:text-blue-400 transition-colors">{acc.name}</span>
-                        <span className="text-[9px] text-white/40">{acc.email}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="border-t border-white/5 pt-4">
-                  <p className="text-[10px] text-white/40 leading-relaxed mb-3">
-                    {isAr ? 'أو استخدم حساباً مخصصاً:' : 'Or use a custom mock email:'}
-                  </p>
-                  <input
-                    type="email"
-                    placeholder="student.name@gmail.com"
-                    id="customGoogleEmail"
-                    className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 mb-3"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const emailInput = document.getElementById('customGoogleEmail');
-                      if (emailInput && emailInput.value) {
-                        const customMail = emailInput.value;
-                        const customName = customMail.split('@')[0].split('.').map(n => n.charAt(0).toUpperCase() + n.slice(1)).join(' ');
-                        handleGoogleSelect(customMail, customName);
-                      } else {
-                        toast.error('Please enter a valid email');
-                      }
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs hover:bg-blue-700 transition-colors"
-                  >
-                    {isAr ? 'ربط الحساب المخصص' : 'Link Custom Account'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
     </div>
   );
 }

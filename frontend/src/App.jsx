@@ -33,6 +33,7 @@ import ErrorBoundary from './ErrorBoundary';
 import AttendanceScanner from './AttendanceScanner';
 import LecturerAttendanceSession from './LecturerAttendanceSession';
 import SuperAdminDashboard from './SuperAdminDashboard';
+import RepresentativeDashboard from './RepresentativeDashboard';
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -681,6 +682,7 @@ function AppLayout() {
               <Route path="/student/notifications" element={<NotificationCenter />} />
               <Route path="/student/settings"      element={<Settings />} />
               <Route path="/student/scan"          element={<AttendanceScanner />} />
+              <Route path="/student/representative" element={<RepresentativeDashboard />} />
               <Route path="*" element={<Navigate to="/student/home" replace />} />
             </Routes>
           </div>
@@ -704,6 +706,7 @@ function AppLayout() {
               { to: '/student/schedule',      icon: '📅', label: t('nav.schedule') },
               { to: '/student/notifications', icon: '🔔', label: t('nav.alerts') },
               { to: '/student/settings',      icon: '⚙️', label: t('nav.settings') },
+              ...(user?.isRepresentative ? [{ to: '/student/representative', icon: '👥', label: isAr ? 'المندوب' : 'Rep' }] : []),
             ].map(({ to, icon, label }) => {
               const active = path === to;
               return (

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import './i18n'
-
+import { GoogleOAuthProvider } from '@react-oauth/google'
 
 import { registerSW } from 'virtual:pwa-register'
 
@@ -31,8 +31,12 @@ try {
   console.warn('[PWA] registerSW failed (possibly in dev mode):', e);
 }
 
+const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'dummy-client-id.apps.googleusercontent.com';
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <GoogleOAuthProvider clientId={clientId}>
+      <App />
+    </GoogleOAuthProvider>
   </StrictMode>,
 )

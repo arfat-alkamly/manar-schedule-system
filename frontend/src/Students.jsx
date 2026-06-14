@@ -12,6 +12,7 @@ export default function Students() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [impersonatingId, setImpersonatingId] = useState(null);
+  const [togglingRepId, setTogglingRepId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const fetchStudents = async () => {
@@ -94,6 +95,27 @@ export default function Students() {
       toast.error(errMsg);
     } finally {
       setImpersonatingId(null);
+    }
+  };
+
+  const handleToggleRep = async (student) => {
+    setTogglingRepId(student.id);
+    try {
+      const token = localStorage.getItem('manar_token');
+      const res = await axios.put(
+        `${API_URL}/api/admin/god-mode/students/${student.id}/representative`,
+        { isRepresentative: !student.isRepresentative },
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (res.data && res.data.success) {
+        toast.success(isAr ? 'تم تحديث صلاحيات المندوب' : 'Representative status updated');
+        setStudents(students.map(s => s.id === student.id ? { ...s, isRepresentative: res.data.data.isRepresentative } : s));
+      }
+    } catch (err) {
+      console.error('Failed to toggle representative:', err);
+      toast.error(isAr ? 'فشل التحديث' : 'Failed to update status');
+    } finally {
+      setTogglingRepId(null);
     }
   };
 
@@ -235,6 +257,20 @@ export default function Students() {
                         📱 {student.isPhoneVerified ? t('students.verifiedBadge') : t('students.pendingBadge')}
                       </span>
                     </div>
+                  </div>
+                  <div className="flex justify-between pt-1 border-t border-white/5 items-center mt-1">
+                    <span className="text-gray-455">{isAr ? 'مندوب شعبة' : 'Representative'}</span>
+                    <button
+                      onClick={() => handleToggleRep(student)}
+                      disabled={togglingRepId === student.id}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                        student.isRepresentative
+                          ? 'bg-[var(--accent)] text-black border border-[var(--accent)] hover:bg-[var(--accent-dim)] hover:text-white'
+                          : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      {togglingRepId === student.id ? '...' : student.isRepresentative ? (isAr ? 'نعم' : 'Yes') : (isAr ? 'لا' : 'No')}
+                    </button>
                   </div>
                 </div>
               </div>

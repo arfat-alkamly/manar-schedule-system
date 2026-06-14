@@ -550,29 +550,7 @@ app.post('/api/auth/login', async (req, res) => {
         }
       }
 
-      if (!user) {
-        // Check Student
-        const studentUser = await prisma.student.findFirst({
-          where: {
-            OR: [
-              { email: identifier },
-              { name: identifier },
-              { idNumber: identifier }
-            ]
-          }
-        });
-        if (studentUser) {
-          if (collegeId && studentUser.collegeId !== parseInt(collegeId)) {
-            return res.status(401).json({ success: false, error: 'User does not belong to the selected college' });
-          }
-          const isMatch = await bcrypt.compare(password, studentUser.password);
-          if (isMatch) {
-            user = studentUser;
-            role = 'STUDENT';
-            groupId = studentUser.groupId;
-          }
-        }
-      }
+      // Student login is removed from here since they use Google SSO exclusively.
     } catch (dbError) {
       console.warn('Database connection error:', dbError.message);
     }
@@ -604,7 +582,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     // 3. Sign JWT Token (90-day persistent session)
     const token = jwt.sign(
-      { id: user.id, name: user.name, role, groupId, collegeId: userCollegeId },
+      { id: user.id, name: user.name, role, collegeId: userCollegeId },
       JWT_SECRET,
       { expiresIn: '90d' }
     );
@@ -617,7 +595,6 @@ app.post('/api/auth/login', async (req, res) => {
         name: user.name,
         email: user.email,
         role,
-        groupId,
         collegeId: userCollegeId,
         collegeName,
         universityName,
@@ -635,19 +612,29 @@ app.post('/api/auth/login', async (req, res) => {
 // Google Verification Helper (Pure Node.js https request, no external libs required)
 const https = require('https');
 
-function verifyGoogleToken(idToken) {
+function verifyGoogleToken(token) {
   return new Promise((resolve) => {
-    if (!idToken) {
+    if (!token) {
       return resolve({ verified: false, error: 'Token is missing' });
     }
-    if (idToken.startsWith('mock_token_for_')) {
-      const parts = idToken.substring('mock_token_for_'.length).split('_');
+    if (token.startsWith('mock_token_for_')) {
+      const parts = token.substring('mock_token_for_'.length).split('_');
       const email = parts[0];
       const name = parts[1] ? decodeURIComponent(parts[1]) : email.split('@')[0];
       return resolve({ email, name, verified: true });
     }
     
-    https.get(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`, (res) => {
+    // We expect an access_token from useGoogleLogin, so we call the userinfo endpoint
+    const options = {
+      hostname: 'www.googleapis.com',
+      path: '/oauth2/v3/userinfo',
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    };
+
+    https.get(options, (res) => {
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
@@ -690,8 +677,7 @@ app.post('/api/auth/google-login', async (req, res) => {
 
     // Find student in database
     const student = await prisma.student.findUnique({
-      where: { email },
-      include: { group: true }
+      where: { email }
     });
 
     if (!student) {
@@ -731,7 +717,15 @@ app.post('/api/auth/google-login', async (req, res) => {
 
     // Sign JWT Token (90-day persistent session)
     const token = jwt.sign(
-      { id: student.id, name: student.name, role: 'STUDENT', groupId: student.groupId, collegeId: student.collegeId },
+      { 
+        id: student.id, 
+        name: student.name, 
+        role: 'STUDENT', 
+        majorId: student.majorId, 
+        levelId: student.levelId, 
+        isRepresentative: student.isRepresentative, 
+        collegeId: student.collegeId 
+      },
       JWT_SECRET,
       { expiresIn: '90d' }
     );
@@ -744,7 +738,9 @@ app.post('/api/auth/google-login', async (req, res) => {
         name: student.name,
         email: student.email,
         role: 'STUDENT',
-        groupId: student.groupId,
+        majorId: student.majorId,
+        levelId: student.levelId,
+        isRepresentative: student.isRepresentative,
         collegeId: student.collegeId,
         collegeName,
         universityName,
@@ -756,6 +752,94 @@ app.post('/api/auth/google-login', async (req, res) => {
   } catch (error) {
     console.error('[API] Google login error:', error);
     res.status(500).json({ success: false, error: 'Internal server error during Google login' });
+  }
+});
+
+// Complete Profile Endpoint (For new students after Google SSO)
+app.post('/api/auth/complete-profile', async (req, res) => {
+  try {
+    const { email, name, phone, idNumber, collegeId, majorId, levelId } = req.body;
+    
+    if (!email || !name || !phone || !idNumber || !collegeId || !majorId || !levelId) {
+      return res.status(400).json({ success: false, error: 'All profile fields are required' });
+    }
+
+    // Check if student already exists to prevent duplicate creation
+    const existingStudent = await prisma.student.findUnique({ where: { email } });
+    if (existingStudent) {
+      return res.status(400).json({ success: false, error: 'Student already exists' });
+    }
+
+    const student = await prisma.student.create({
+      data: {
+        email,
+        name,
+        phone,
+        idNumber,
+        collegeId: parseInt(collegeId),
+        majorId: parseInt(majorId),
+        levelId: parseInt(levelId),
+        isEmailVerified: true // Already verified by Google
+      }
+    });
+
+    let collegeName = null;
+    let universityName = null;
+    let universityLogo = null;
+    let themeColor = null;
+
+    const college = await prisma.college.findUnique({
+      where: { id: student.collegeId },
+      include: { university: true }
+    });
+    if (college) {
+      collegeName = college.name;
+      if (college.university) {
+        universityName = college.university.name;
+        universityLogo = college.university.logoUrl;
+        themeColor = college.university.themeColor;
+      }
+    }
+
+    // Sign JWT Token
+    const token = jwt.sign(
+      { 
+        id: student.id, 
+        name: student.name, 
+        role: 'STUDENT', 
+        majorId: student.majorId, 
+        levelId: student.levelId, 
+        isRepresentative: student.isRepresentative, 
+        collegeId: student.collegeId 
+      },
+      JWT_SECRET,
+      { expiresIn: '90d' }
+    );
+
+    res.status(201).json({
+      success: true,
+      token,
+      user: {
+        id: student.id,
+        name: student.name,
+        email: student.email,
+        role: 'STUDENT',
+        majorId: student.majorId,
+        levelId: student.levelId,
+        isRepresentative: student.isRepresentative,
+        collegeId: student.collegeId,
+        collegeName,
+        universityName,
+        universityLogo,
+        themeColor
+      }
+    });
+  } catch (error) {
+    console.error('[API] Complete profile error:', error);
+    if (error.code === 'P2002') {
+      return res.status(400).json({ success: false, error: 'A student with this academic ID or phone already exists' });
+    }
+    res.status(500).json({ success: false, error: 'Failed to complete profile' });
   }
 });
 
@@ -855,10 +939,10 @@ app.post('/api/auth/register', async (req, res) => {
   try {
     const {
       fullName, email, password, phone, idNumber, idPhotoUrl,
-      majorId, levelId, groupId, collegeId, captchaAnswer, captchaChallengeId, otpCode, googleIdToken
+      majorId, levelId, collegeId, captchaAnswer, captchaChallengeId, otpCode, googleIdToken
     } = req.body;
 
-    if (!fullName || !email || !phone || !idNumber || !majorId || !levelId || !groupId || !collegeId) {
+    if (!fullName || !email || !phone || !idNumber || !majorId || !levelId || !collegeId) {
       return res.status(400).json({ success: false, error: 'Name, email, phone, ID number, and academic selections are required' });
     }
 
@@ -929,17 +1013,6 @@ app.post('/api/auth/register', async (req, res) => {
       resolvedLevelId = level.id;
     }
 
-    let resolvedGroupId = parseInt(groupId);
-    if (isNaN(resolvedGroupId)) {
-      const group = await prisma.group.findFirst({
-        where: { name: String(groupId), collegeId: resolvedCollegeId }
-      });
-      if (!group) {
-        return res.status(400).json({ success: false, error: 'Could not resolve selected Group name' });
-      }
-      resolvedGroupId = group.id;
-    }
-
     // Check if email already registered
     const existingStudent = await prisma.student.findUnique({ where: { email: verifiedEmail } });
     if (existingStudent) {
@@ -958,23 +1031,18 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ success: false, error: 'ID Number is already registered' });
     }
 
-    // Hash the password (generate random one for Google login if none provided)
-    const regPassword = password || (Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15));
-    const hashedPassword = await bcrypt.hash(regPassword, 10);
-
     // Create the student profile (fully verified immediately)
+    // Note: groupId is now handled via Representative assignment later.
     const student = await prisma.student.create({
       data: {
         name: fullName,
         email: verifiedEmail,
-        password: hashedPassword,
         phone,
         idNumber,
         idPhotoUrl: idPhotoUrl || null,
+        collegeId: resolvedCollegeId,
         majorId: resolvedMajorId,
         levelId: resolvedLevelId,
-        groupId: resolvedGroupId,
-        collegeId: resolvedCollegeId,
         isEmailVerified: true,
         isPhoneVerified: true
       }
@@ -1179,6 +1247,83 @@ app.get('/api/majors', async (req, res) => {
 });
 
 // GET all levels
+// ==========================================
+// REPRESENTATIVE ENDPOINTS
+// ==========================================
+
+// Get students for Representative (filtered by their college, major, and level)
+app.get('/api/representative/students', verifyToken, async (req, res) => {
+  try {
+    const studentInfo = await prisma.student.findUnique({ where: { id: req.user.id } });
+    if (!studentInfo || !studentInfo.isRepresentative) {
+      return res.status(403).json({ success: false, error: 'Access denied. Representative role required.' });
+    }
+
+    const students = await prisma.student.findMany({
+      where: {
+        collegeId: studentInfo.collegeId,
+        majorId: studentInfo.majorId,
+        levelId: studentInfo.levelId,
+        // Exclude the representative themselves from the list if they shouldn't distribute themselves?
+        // Let's keep them in the list so they can assign themselves to a group too.
+      },
+      include: {
+        group: true
+      },
+      orderBy: {
+        name: 'asc'
+      }
+    });
+
+    res.status(200).json({ success: true, data: students });
+  } catch (error) {
+    console.error('[API] Error fetching representative students:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch students' });
+  }
+});
+
+// Assign student to group
+app.post('/api/representative/assign', verifyToken, async (req, res) => {
+  try {
+    const { studentIds, groupId } = req.body;
+    
+    if (!studentIds || !Array.isArray(studentIds) || groupId === undefined) {
+      return res.status(400).json({ success: false, error: 'Invalid payload' });
+    }
+
+    const studentInfo = await prisma.student.findUnique({ where: { id: req.user.id } });
+    if (!studentInfo || !studentInfo.isRepresentative) {
+      return res.status(403).json({ success: false, error: 'Access denied' });
+    }
+
+    // Verify the group belongs to the same college
+    if (groupId !== null) {
+      const group = await prisma.group.findUnique({ where: { id: parseInt(groupId) } });
+      if (!group || group.collegeId !== studentInfo.collegeId) {
+        return res.status(400).json({ success: false, error: 'Invalid group selection' });
+      }
+    }
+
+    // Update students
+    const updateResult = await prisma.student.updateMany({
+      where: {
+        id: { in: studentIds.map(id => parseInt(id)) },
+        collegeId: studentInfo.collegeId,
+        majorId: studentInfo.majorId,
+        levelId: studentInfo.levelId
+      },
+      data: {
+        groupId: groupId === null ? null : parseInt(groupId)
+      }
+    });
+
+    res.status(200).json({ success: true, message: `Assigned ${updateResult.count} students to group.`, updatedCount: updateResult.count });
+  } catch (error) {
+    console.error('[API] Error assigning students:', error);
+    res.status(500).json({ success: false, error: 'Failed to assign students' });
+  }
+});
+
 app.get('/api/levels', async (req, res) => {
   try {
     const levels = await prisma.level.findMany({
@@ -1266,6 +1411,27 @@ app.get('/api/admin/god-mode/students', verifyToken, async (req, res) => {
   }
 });
 
+// God Mode - Toggle Representative Status
+app.put('/api/admin/god-mode/students/:id/representative', verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'SUPER_ADMIN' && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ success: false, error: 'Access denied.' });
+    }
+    const studentId = parseInt(req.params.id);
+    const { isRepresentative } = req.body;
+
+    const updatedStudent = await prisma.student.update({
+      where: { id: studentId },
+      data: { isRepresentative }
+    });
+
+    res.status(200).json({ success: true, data: updatedStudent });
+  } catch (error) {
+    console.error('[API] Error toggling representative status:', error);
+    res.status(500).json({ success: false, error: 'Failed to update status' });
+  }
+});
+
 // God Mode - Delete Student (Protected: SUPER_ADMIN only)
 app.delete('/api/admin/god-mode/students/:id', verifyToken, async (req, res) => {
   try {
@@ -1322,12 +1488,19 @@ app.get('/api/students', verifyToken, async (req, res) => {
 // 1. GET ALL SCHEDULES (With active overrides)
 app.get('/api/schedules', verifyToken, async (req, res) => {
   try {
-    const { groupId, collegeId } = req.query;
+    const { groupId, collegeId, majorId, levelId } = req.query;
 
     const whereClause = {};
     if (groupId) {
       whereClause.groupId = parseInt(groupId);
     }
+    if (majorId && levelId) {
+      whereClause.group = {
+        majorId: parseInt(majorId),
+        levelId: parseInt(levelId)
+      };
+    }
+    
     if (req.user.role !== 'SUPER_ADMIN') {
       whereClause.collegeId = req.user.collegeId;
     } else if (collegeId) {
@@ -1339,13 +1512,7 @@ app.get('/api/schedules', verifyToken, async (req, res) => {
       include: {
         subject: true,
         room: true,
-        group: {
-          include: {
-            _count: {
-              select: { students: true }
-            }
-          }
-        },
+        group: true,
         overrides: {
           where: { date: { gte: new Date() } } // Fetch only relevant future overrides
         }

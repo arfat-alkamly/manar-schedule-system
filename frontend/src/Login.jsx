@@ -8,6 +8,7 @@ import { toast } from 'react-hot-toast';
 import ThemeSwitcher from './ThemeSwitcher';
 import Logo from './Logo';
 import DevSignature from './DevSignature';
+import { useGoogleLogin } from '@react-oauth/google';
 
 /* ── Animation variants ───────────────────────────────────────── */
 const container = {
@@ -48,7 +49,6 @@ export default function Login() {
   const queryParams = new URLSearchParams(location.search);
   const initialTab = queryParams.get('tab') === 'FACULTY' ? 'FACULTY' : 'STUDENT';
   const [activeTab, setActiveTab] = useState(initialTab); // 'STUDENT' or 'FACULTY'
-  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -57,50 +57,53 @@ export default function Login() {
     setError(null);
   };
 
-  const handleGoogleSelect = async (mockEmail, mockName) => {
-    setIsGoogleModalOpen(false);
-    setLoading(true);
-    setError(null);
-    try {
-      const mockToken = `mock_token_for_${mockEmail}_${encodeURIComponent(mockName)}`;
-      const res = await axios.post(`${API_URL}/api/auth/google-login`, {
-        idToken: mockToken,
-        collegeId: selectedCollegeId || undefined
-      });
-      if (res.data?.success) {
-        if (res.data.isNewUser) {
-          toast(isAr ? 'حسابك غير مسجل، يرجى إكمال التسجيل.' : 'Account not registered. Please complete registration.', { icon: 'ℹ️' });
-          navigate('/register', {
-            state: {
-              googleEmail: res.data.email,
-              googleName: res.data.name,
-              googleIdToken: mockToken
-            }
-          });
-        } else {
-          const { token, user } = res.data;
-          localStorage.setItem('manar_token', token);
-          localStorage.setItem('manar_user', JSON.stringify(user));
-          toast.success(isAr ? 'تم تسجيل الدخول بنجاح' : 'Welcome back');
-          localStorage.setItem('student_profile', JSON.stringify({
-            name: user.name,
-            email: user.email,
-            department: '',
-            level: '',
-            groupId: user.groupId || 1,
-          }));
-          navigate('/student/home');
+  const handleGoogleLogin = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await axios.post(`${API_URL}/api/auth/google-login`, {
+          idToken: tokenResponse.access_token,
+          collegeId: selectedCollegeId || undefined
+        });
+        if (res.data?.success) {
+          if (res.data.isNewUser) {
+            toast(isAr ? 'حسابك غير مسجل، يرجى إكمال التسجيل.' : 'Account not registered. Please complete registration.', { icon: 'ℹ️' });
+            navigate('/register', {
+              state: {
+                googleEmail: res.data.email,
+                googleName: res.data.name,
+                googleIdToken: tokenResponse.access_token
+              }
+            });
+          } else {
+            const { token, user } = res.data;
+            localStorage.setItem('manar_token', token);
+            localStorage.setItem('manar_user', JSON.stringify(user));
+            toast.success(isAr ? 'تم تسجيل الدخول بنجاح' : 'Welcome back');
+            localStorage.setItem('student_profile', JSON.stringify({
+              name: user.name,
+              email: user.email,
+              department: '',
+              level: '',
+              groupId: user.groupId || 1,
+            }));
+            navigate('/student/home');
+          }
         }
+      } catch (err) {
+        const msg = err.response?.data?.error ||
+          (isAr ? 'فشل تسجيل الدخول بواسطة Google' : 'Google sign-in failed');
+        setError(msg);
+        toast.error(msg);
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      const msg = err.response?.data?.error ||
-        (isAr ? 'فشل تسجيل الدخول بواسطة Google' : 'Google sign-in failed');
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setLoading(false);
+    },
+    onError: () => {
+      toast.error(isAr ? 'فشل الاتصال بخدمة Google' : 'Google connection failed');
     }
-  };
+  });
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -344,7 +347,7 @@ export default function Login() {
                 <div className="mb-6 space-y-4">
                   <button
                     type="button"
-                    onClick={() => setIsGoogleModalOpen(true)}
+                    onClick={() => handleGoogleLogin()}
                     className="w-full py-3 rounded-xl bg-white text-black font-black text-xs hover:bg-gray-100 transition-all shadow-[0_4px_15px_rgba(255,255,255,0.15)] flex items-center justify-center gap-2.5"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -460,89 +463,7 @@ export default function Login() {
         </footer>
       </div>
 
-      {/* ── Premium Google Account Chooser Modal (Sandbox simulated for WebView/Mobile/Dev origin) ────────────────────────── */}
-      <AnimatePresence>
-        {isGoogleModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm frosted-panel border border-white/10 rounded-2xl bg-[#0c0c0c] p-6 space-y-6"
-            >
-              <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">🌐</span>
-                  <span className="text-xs font-black uppercase tracking-wider text-white">Google Sign-In</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsGoogleModalOpen(false)}
-                  className="text-white/40 hover:text-white font-bold text-xs"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <p className="text-[10px] text-white/50 font-bold uppercase tracking-wider">
-                  {isAr ? 'اختر حساباً للمتابعة إلى Manar Schedule:' : 'Choose an account to continue to Manar Schedule:'}
-                </p>
-
-                <div className="space-y-2.5">
-                  {[
-                    { email: `${selectedUniversitySlug}.student@gmail.com`, name: isAr ? 'حساب الطالب التجريبي' : 'Demo Student Account' },
-                    { email: 'm.gh.alaosimi@gmail.com', name: 'Manar Al-Osimi' }
-                  ].map((acc, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleGoogleSelect(acc.email, acc.name)}
-                      className="w-full text-right p-3 rounded-xl bg-white/5 border border-white/5 hover:border-blue-500/40 hover:bg-blue-500/5 transition-all flex items-center gap-3 group"
-                    >
-                      <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center font-bold text-xs text-white group-hover:bg-blue-500 group-hover:text-black transition-colors">
-                        {acc.name.charAt(0)}
-                      </div>
-                      <div className="flex flex-col text-right">
-                        <span className="text-xs font-bold text-white group-hover:text-blue-400 transition-colors">{acc.name}</span>
-                        <span className="text-[9px] text-white/40">{acc.email}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="border-t border-white/5 pt-4">
-                  <p className="text-[10px] text-white/40 leading-relaxed mb-3">
-                    {isAr ? 'أو استخدم حساباً مخصصاً:' : 'Or use a custom mock email:'}
-                  </p>
-                  <input
-                    type="email"
-                    placeholder="student.name@gmail.com"
-                    id="customGoogleEmailLogin"
-                    className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 mb-3"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const emailInput = document.getElementById('customGoogleEmailLogin');
-                      if (emailInput && emailInput.value) {
-                        const customMail = emailInput.value;
-                        const customName = customMail.split('@')[0].split('.').map(n => n.charAt(0).toUpperCase() + n.slice(1)).join(' ');
-                        handleGoogleSelect(customMail, customName);
-                      } else {
-                        toast.error('Please enter a valid email');
-                      }
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs hover:bg-blue-700 transition-colors"
-                  >
-                    {isAr ? 'ربط الحساب المخصص' : 'Link Custom Account'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Removed Mock Google Modal */}
 
     </div>
   );
