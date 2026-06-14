@@ -1,11 +1,11 @@
 export const staticData = {
   "almanar-college": {
-    universityName: "كلية المنار الجامعية",
+    universityName: "بوابة الطالب الجامعي",
     universityLogo: null,
     colleges: [
       {
         id: 1,
-        name: "كلية المنار الجامعية",
+        name: "بوابة الطالب الجامعي",
         departments: [
           {
             id: 1,

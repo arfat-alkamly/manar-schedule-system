@@ -101,13 +101,13 @@ export default function Instructions() {
             className="font-black tracking-tighter leading-none mb-4"
             style={{ fontSize: 'clamp(44px, 7vw, 80px)', color: '#fff' }}
           >
-            {isAr ? 'كيف تستخدم المنار' : 'How to Use Manar'}
+            {isAr ? 'كيف تستخدم بوابة الطالب' : 'How to Use Student Portal'}
           </h1>
           <p className="text-base max-w-xl mx-auto leading-relaxed"
              style={{ color: 'var(--text-secondary)' }}>
             {isAr
-              ? 'دليلك الشامل لكل ميزات بوابة كلية المنار الجامعية.'
-              : 'Your complete guide to every feature of the Al-Manar University portal.'}
+              ? 'دليلك الشامل لكل ميزات بوابة الطالب الجامعي.'
+              : 'Your complete guide to every feature of the University Student Portal.'}
           </p>
         </motion.div>
 

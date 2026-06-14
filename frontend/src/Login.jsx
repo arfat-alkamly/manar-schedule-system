@@ -165,10 +165,10 @@ export default function Login() {
           )}
           <div className="flex flex-col">
             <span className="text-sm font-black tracking-widest uppercase text-white">
-              {selectedUniversityName ? selectedUniversityName : 'MANAR'}
+              {selectedUniversityName ? selectedUniversityName : (isAr ? 'بوابة الطالب' : 'STUDENT PORTAL')}
             </span>
             <span className="text-[10px] font-bold tracking-wider text-[var(--text-secondary)]">
-              {selectedCollegeName ? selectedCollegeName : (isAr ? 'كلية المنار الجامعية' : 'Al-Manar College')}
+              {selectedCollegeName ? selectedCollegeName : (isAr ? 'بوابة الطالب الجامعي' : 'University Student Portal')}
             </span>
           </div>
         </div>

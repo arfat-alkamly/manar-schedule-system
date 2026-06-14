@@ -62,7 +62,7 @@ export default function CommandPalette() {
 
   // Navigational shortcuts
   const navigationItems = [
-    { name: '📖 دليل المستخدم / Instructions', subtitle: 'كيفية استخدام المنار خطوة بخطوة', action: '/instructions' },
+    { name: '📖 دليل المستخدم / Instructions', subtitle: 'كيفية استخدام بوابة الطالب خطوة بخطوة', action: '/instructions' },
     { name: '⚙️ الذهاب إلى الإعدادات', subtitle: 'تعديل الملف الشخصي والخيارات', action: '/settings' },
     { name: '📅 عرض جدول المحاضرات الأسبوعي', subtitle: 'الانتقال إلى لوحة العرض الرئيسية', action: '/' },
     { name: '🖨️ تصدير / طباعة الجدول الدراسي', subtitle: 'تحميل ملف PDF أو إرسال للطابعة', action: 'print' },
@@ -182,7 +182,7 @@ export default function CommandPalette() {
             {/* Footer hint */}
             <div className="p-3 bg-black/20 border-t border-white/5 flex justify-between items-center text-[10px] text-gray-500">
               <span>اضغط على أي خيار للتنفيذ الفوري</span>
-              <span className="font-semibold text-gray-450">مساعد المنار الذكي 💡</span>
+              <span className="font-semibold text-gray-450">مساعد بوابة الطالب الذكي 💡</span>
             </div>
           </motion.div>
         </div>

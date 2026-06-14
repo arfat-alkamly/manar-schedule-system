@@ -98,7 +98,7 @@ export default function Verification() {
             </svg>
           </div>
           <span className="text-lg md:text-xl font-extrabold tracking-wide text-transparent bg-clip-text" style={{ backgroundImage: 'linear-gradient(to right, var(--accent), var(--accent-2, var(--accent)))' }}>
-            كلية المنار الجامعية
+            بوابة الطالب الجامعي
           </span>
         </div>
         <div className="flex items-center gap-2">

@@ -20,8 +20,8 @@ const resources = {
         leaveAdmin: 'Leave Admin Panel'
       },
       welcome: {
-        title: 'Manar Smart Schedule',
-        subtitle: 'College of Manar University schedule and exception notification engine.',
+        title: 'Student Portal',
+        subtitle: 'University Student Portal schedule and exception notification engine.',
         adminPortal: '🔑 Enter Administrative Control Hub',
         studentPortal: '🎓 Access Student Schedule Portal',
         tagline: 'Stay up-to-date with immediate pre-lecture reminders and schedules.'
@@ -237,8 +237,8 @@ const resources = {
         leaveAdmin: 'مغادرة لوحة التحكم'
       },
       welcome: {
-        title: 'نظام المنار الذكي للجداول',
-        subtitle: 'محرك الجداول وتنبيهات التعديلات الطارئة لكلية المنار الجامعية.',
+        title: 'بوابة الطالب الجامعي للجداول',
+        subtitle: 'بوابة الطالب الجامعي لمتابعة الجداول والمحاضرات والإشعارات الفورية.',
         adminPortal: '🔑 دخول بوابة الإدارة والتحكم',
         studentPortal: '🎓 دخول بوابة الطلاب والجدول',
         tagline: 'ابق على اطلاع دائم بجدولك مع منبهات ذكية تلقائية قبل المحاضرة.'

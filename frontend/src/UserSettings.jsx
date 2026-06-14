@@ -372,7 +372,7 @@ export default function UserSettings() {
     const dayLabels = isAr
       ? { SUNDAY: 'الأحد', MONDAY: 'الاثنين', TUESDAY: 'الثلاثاء', WEDNESDAY: 'الأربعاء', THURSDAY: 'الخميس', FRIDAY: 'الجمعة', SATURDAY: 'السبت' }
       : { SUNDAY: 'Sunday', MONDAY: 'Monday', TUESDAY: 'Tuesday', WEDNESDAY: 'Wednesday', THURSDAY: 'Thursday', FRIDAY: 'Friday', SATURDAY: 'Saturday' };
-    let text = isAr ? `📅 الجدول الدراسي — كلية المنار الجامعية\n` : `📅 Class Schedule — Al-Manar University\n`;
+    let text = isAr ? `📅 الجدول الدراسي — بوابة الطالب الجامعي\n` : `📅 Class Schedule — University Student Portal\n`;
     DAYS.forEach(day => {
       const ds = schedules.filter(s => getActiveDay(s) === day);
       if (ds.length > 0) {
@@ -382,7 +382,7 @@ export default function UserSettings() {
         });
       }
     });
-    text += `\n— ${isAr ? 'بوابة المنار الذكية' : 'Manar Smart Portal'} 💡`;
+    text += `\n— ${isAr ? 'بوابة الطالب الذكية' : 'Smart Student Portal'} 💡`;
     return text;
   };
 
@@ -394,7 +394,7 @@ export default function UserSettings() {
     const text = buildScheduleText();
     if (navigator.share) {
       try {
-        await navigator.share({ title: isAr ? 'جدولي الدراسي — كلية المنار' : 'My Schedule — Al-Manar', text });
+        await navigator.share({ title: isAr ? 'جدولي الدراسي — بوابة الطالب' : 'My Schedule — Student Portal', text });
         toast.success(isAr ? 'تمت المشاركة!' : 'Shared!');
       } catch (e) { if (e.name !== 'AbortError') toast.error(isAr ? 'فشلت المشاركة' : 'Share failed'); }
     } else {
@@ -412,7 +412,7 @@ export default function UserSettings() {
 
     const sendNative = () => {
       new Notification(
-        isAr ? 'كلية المنارة الجامعية' : 'Al-Manar University College',
+        isAr ? 'بوابة الطالب الجامعي' : 'University Student Portal',
         {
           body: isAr ? 'هذا تنبيه تجريبي، النظام يعمل بنجاح!' : 'This is a test notification, the system is working successfully!',
           icon: '/pwa-192x192.png',

@@ -263,7 +263,7 @@ function AppLayout() {
       if (uniName === colName) return uniName;
       return `${uniName} - ${colName}`;
     }
-    return colName || uniName || (isAr ? 'كلية المنارة الجامعية' : 'Al-Manar University College');
+    return colName || uniName || (isAr ? 'بوابة الطالب الجامعي' : 'University Student Portal');
   };
 
   const renderLogo = (size) => {
