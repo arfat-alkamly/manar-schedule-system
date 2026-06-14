@@ -1,7 +1,7 @@
 export const staticData = {
   "almanar-college": {
     universityName: "كلية المنار الجامعية",
-    universityLogo: null,
+    universityLogo: "/pwa-192x192.png",
     colleges: [
       {
         id: 1,

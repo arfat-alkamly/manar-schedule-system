@@ -7,6 +7,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import Logo from './Logo';
 import ThemeSwitcher from './ThemeSwitcher';
+import { staticData } from './staticData';
 
 export default function LandingPage() {
   const [universities, setUniversities] = useState([]);
@@ -58,16 +59,20 @@ export default function LandingPage() {
   const getSubItems = (uni) => {
     if (!uni) return [];
     if (uni.slug === 'almanar-college' || (uni.colleges && uni.colleges.length === 1)) {
-      const college = uni.colleges[0];
-      const majors = [];
-      if (college.departments) {
-        college.departments.forEach(d => {
-          if (d.majors) {
-            d.majors.forEach(m => majors.push({ ...m, _type: 'major', _parentCollege: college }));
-          }
-        });
+      const staticUni = staticData[uni.slug];
+      if (staticUni && staticUni.colleges && staticUni.colleges.length > 0) {
+        const staticCollege = staticUni.colleges[0];
+        const majors = [];
+        if (staticCollege.departments) {
+          staticCollege.departments.forEach(d => {
+            if (d.majors) {
+              d.majors.forEach(m => majors.push({ ...m, _type: 'major', _parentCollege: uni.colleges[0] }));
+            }
+          });
+        }
+        if (majors.length > 0) return majors;
       }
-      return majors.length > 0 ? majors : [{ ...college, _type: 'college' }];
+      return uni.colleges && uni.colleges.length > 0 ? [{ ...uni.colleges[0], _type: 'college' }] : [];
     } else if (uni.colleges && uni.colleges.length > 0) {
       return uni.colleges.map(c => ({ ...c, _type: 'college' }));
     }

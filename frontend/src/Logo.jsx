@@ -35,10 +35,10 @@ export default function Logo({ size = 'md' }) {
       
       <motion.div className="relative w-full h-full rounded-[1.5rem] overflow-hidden bg-black/50 border border-white/5 shadow-inner">
         <motion.img
-          src={logoImg}
-          alt="Al-Manar University College Logo"
+          src={localStorage.getItem('selectedUniversityLogo') || logoImg}
+          alt="University Logo"
           onLoad={() => setLoaded(true)}
-          className={`w-full h-full object-cover select-none ${loaded ? 'opacity-100' : 'opacity-0'} transition-opacity duration-500`}
+          className={`w-full h-full object-contain select-none ${loaded ? 'opacity-100' : 'opacity-0'} transition-opacity duration-500`}
           whileHover={{ scale: 1.1 }}
           transition={{ duration: 0.4 }}
         />
