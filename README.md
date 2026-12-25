@@ -1,5 +1,11 @@
 # Manar Schedule System
 
+## Project artwork
+
+![Illustrative artwork for Manar Schedule System](./docs/assets/project-visual.svg)
+
+> **Visual note:** Original illustrative artwork, not a screenshot of the running application.
+
 A comprehensive university schedule management system built with React, Node.js, Express, and PostgreSQL.
 
 ## 🚀 Features
